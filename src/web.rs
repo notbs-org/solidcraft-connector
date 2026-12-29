@@ -5,10 +5,10 @@ use crate::{
     costs::{costs, impact},
     documents::{Kind, export, export_folder, upload},
     mapping::Plan,
-    nabs::{Nabs, NabsError},
+    nabs::Nabs,
     solidcraft::{SolidCraft, State},
     sync::{compare, create_article, import, preview, where_used},
-    text::Language,
+    text::{Language, explain},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -172,10 +172,7 @@ impl Window {
         let (status, body) = match answer {
             Ok(value) => (200, value),
             Err(error) => {
-                let text = match error.downcast_ref::<NabsError>() {
-                    Some(error) => error.text(self.language()),
-                    None => error.to_string(),
-                };
+                let text = explain(error.as_ref(), self.language());
                 (422, json!({ "error": text }))
             }
         };
@@ -280,17 +277,11 @@ impl Window {
                 if let Some(language) = ask.language {
                     self.link().language = language;
                 }
-                let nabs = self.link().config.is_some().then(|| self.nabs());
-                let (company, error) = match nabs {
+                let connected = self.link().config.is_some();
+                let (company, error) = match connected.then(|| self.nabs()) {
                     None => (None, None),
                     Some(Ok(nabs)) => (Some(nabs.company().clone()), None),
-                    Some(Err(error)) => {
-                        let text = match error.downcast_ref::<NabsError>() {
-                            Some(error) => error.text(self.language()),
-                            None => error.to_string(),
-                        };
-                        (None, Some(text))
-                    }
+                    Some(Err(error)) => (None, Some(explain(error.as_ref(), self.language()))),
                 };
                 let config = self.link().config.clone().unwrap_or_default();
                 Ok(json!({

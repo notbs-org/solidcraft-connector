@@ -4,6 +4,7 @@ use crate::{
     mapping::{Item, Plan, article_number},
     nabs::{Body, Nabs, NabsError, escape},
     solidcraft::{CadError, SolidCraft, State, command},
+    text::Language,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -164,6 +165,18 @@ pub enum DocumentError {
     },
     #[error("article {0} does not exist in NABS yet; import the assembly first")]
     NoArticle(String),
+}
+
+impl DocumentError {
+    pub fn text(&self, language: Language) -> String {
+        match self {
+            Self::Nabs(error) => error.text(language),
+            Self::NoArticle(sku) if language == Language::De => format!(
+                "Den Artikel {sku} gibt es in NABS noch nicht. Zuerst die Stückliste übernehmen."
+            ),
+            other => other.to_string(),
+        }
+    }
 }
 
 #[derive(Deserialize)]

@@ -8,10 +8,10 @@ use solidcraft_connector::{
     costs::{Costs, costs, impact},
     documents::{Kept, Kind, export, export_folder, upload},
     mapping::{Item, Plan},
-    nabs::{Nabs, NabsError},
+    nabs::Nabs,
     solidcraft::{SolidCraft, State},
     sync::{Outcome, Report, compare, create_article, import, preview, where_used},
-    text::Language,
+    text::{Language, explain},
     web,
 };
 use std::{
@@ -184,11 +184,7 @@ fn main() -> ExitCode {
         // Said already: something has to be settled first.
         Ok(false) => ExitCode::from(2),
         Err(error) => {
-            let text = match error.downcast_ref::<NabsError>() {
-                Some(error) => error.text(language),
-                None => error.to_string(),
-            };
-            eprintln!("{text}");
+            eprintln!("{}", explain(error.as_ref(), language));
             ExitCode::FAILURE
         }
     }
@@ -253,7 +249,7 @@ impl Run {
             )?,
             Task::Read(design) => {
                 let plan = self.plan(&design)?;
-                self.answer(&plan, || structure(&plan.top, 0))?;
+                self.answer(&plan, || structure(&plan.top, 0, self.language))?;
                 return Ok(self.issues(&plan));
             }
             Task::Preview(design) => {
@@ -528,7 +524,11 @@ impl Run {
             for shift in &impact.shifts {
                 println!(
                     "{:<32} {} → {} {}  {}",
-                    shift.sku, shift.before, shift.after, shift.unit, shift.name
+                    shift.sku,
+                    shift.before,
+                    shift.after,
+                    self.language.unit(shift.unit),
+                    shift.name
                 );
             }
             println!();
@@ -571,10 +571,10 @@ impl Run {
                 None => self.say("nichts auf Lager", "none in stock").into(),
             };
             println!(
-                "{:<32} {:>8} {:<2}  {:<20}  {:<24}  {:>8}  {}",
+                "{:<32} {:>8} {:<3}  {:<20}  {:<24}  {:>8}  {}",
                 line.need.sku,
                 line.need.quantity.to_string(),
-                line.need.unit,
+                self.language.unit(line.need.unit),
                 line.price
                     .as_deref()
                     .unwrap_or(self.say("kein Preis", "no price")),
@@ -682,7 +682,7 @@ impl Run {
     }
 }
 
-fn structure(item: &Item, depth: usize) {
+fn structure(item: &Item, depth: usize, language: Language) {
     let details: Vec<&str> = [
         &item.revision,
         &item.drawing_number,
@@ -697,13 +697,13 @@ fn structure(item: &Item, depth: usize) {
         "{:indent$}{} {} × {}  {}  {}",
         "",
         item.quantity,
-        item.unit,
+        language.unit(item.unit),
         item.sku.as_deref().unwrap_or("???"),
         item.name,
         details.join(" · "),
         indent = depth * 2
     );
     for inner in &item.items {
-        structure(inner, depth + 1);
+        structure(inner, depth + 1, language);
     }
 }

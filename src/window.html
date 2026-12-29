@@ -94,6 +94,7 @@ dialog form{display:grid;gap:14px}
 <dialog id="assign" aria-labelledby="assignTitle"><form method="dialog">
   <h2 id="assignTitle"></h2>
   <p class="quiet" data-t="assignHint"></p>
+  <p id="used"></p>
   <div class="row"><label style="flex:1"><span data-t="searchArticle"></span><input name="text" autocomplete="off"></label><button data-t="search"></button></div>
   <div id="found" class="wide"></div>
   <details><summary data-t="newArticle"></summary>
@@ -118,6 +119,7 @@ const words = {
   url: ['Adresse von NABS', 'Address of NABS'], caFile: ['Zertifikatsdatei (nur bei eigenem Zertifikat)', 'Certificate file (only for a certificate of your own)'],
   connect: ['Verbinden', 'Connect'], cancel: ['Schließen', 'Close'],
   assignHint: ['Die Artikelnummer wird als Teilenummer in die SolidCraft-Datei geschrieben. Die Datei vorher in SolidCraft speichern und schließen.', 'The article number is written into the SolidCraft file as the part number. Save and close the file in SolidCraft first.'],
+  usedIn: ['Verbaut in', 'Used in'],
   searchArticle: ['Artikel suchen', 'Find an article'], search: ['Suchen', 'Search'], newArticle: ['Neuen Artikel anlegen', 'Create a new article'],
   number: ['Artikelnummer', 'Article number'], name: ['Bezeichnung', 'Name'], createAssign: ['Anlegen und zuordnen', 'Create and assign'],
   assign: ['Zuordnen', 'Assign'], assignTo: ['Artikel für', 'Article for'],
@@ -134,7 +136,7 @@ const words = {
   import: ['Als Entwurf übernehmen', 'Import as a draft'], importHint: ['Freigeben kann den Entwurf nur eine Person in NABS.', 'Only a person can release the draft, in NABS.'],
   imported: ['Übernommen.', 'Imported.'], release: ['In NABS ansehen und freigeben', 'Look at it and release it in NABS'],
   notConnected: ['Mit NABS verbinden, um den Stand dort zu sehen.', 'Connect to NABS to see what it holds.'],
-  notThere: ['noch nicht in NABS', 'not in NABS yet'], equal: ['gleich wie', 'same as'], differs: ['anders als', 'differs from'], cadRevision: ['CAD-Revision', 'CAD revision'], draft: ['Entwurf', 'draft'],
+  notThere: ['noch nicht in NABS', 'not in NABS yet'], equal: ['Gleich in NABS:', 'Same in NABS:'], differs: ['Anders in NABS:', 'Differs in NABS:'], cadRevision: ['CAD-Revision', 'CAD revision'], draft: ['Entwurf', 'draft'],
   before: ['Vorher', 'Before'], after: ['Nachher', 'After'], change: ['Was wäre, wenn …', 'What if …'], parameter: ['Parameter', 'Parameter'], value: ['Neuer Wert', 'New value'], unchanged: ['nicht ändern', 'leave as is'],
   work: ['Berechnen', 'Calculate'], material: ['Material je Stück', 'Material for one piece'], difference: ['Unterschied', 'Difference'], delivery: ['Längste Lieferzeit fehlender Teile', 'Longest delivery time of missing parts'], days: ['Tage', 'days'],
   incomplete: ['unvollständig', 'incomplete'], noPrice: ['kein Preis', 'no price'], missingPrices: ['Preise fehlen', 'Prices are missing'], withheld: ['Der API-Zugang darf keine Einkaufspreise sehen.', 'The API access may not see purchase prices.'], inWork: ['Nicht berechenbar, solange jemand den Entwurf in NABS bearbeitet.', 'Cannot be worked out while somebody edits the draft in NABS.'],
@@ -159,6 +161,7 @@ function el(tag, props = {}, ...inner) {
   return node;
 }
 const amount = (value) => String(value).replace('.', language === 'de' ? ',' : '.');
+const unit = (code) => ({ EA: language === 'de' ? 'St.' : 'pcs', M: 'm' })[code] ?? code;
 const money = (value) => `${amount(value.amount)} ${value.currency}`;
 
 async function call(path, body = {}) {
@@ -178,7 +181,7 @@ async function busy(text, buttons, work) {
 }
 function table(heads, rows) {
   return el('div', { class: 'wide' }, el('table', {},
-    el('thead', {}, el('tr', {}, ...heads.map((head) => el('th', { scope: 'col' }, head)))),
+    el('thead', {}, el('tr', {}, ...heads.map((head, at) => el('th', { scope: 'col', class: rows[0]?.[at]?.classList?.contains('number') ? 'number' : '' }, head)))),
     el('tbody', {}, ...rows.map((cells) => el('tr', {}, ...cells.map((cell) => cell instanceof HTMLTableCellElement ? cell : el('td', {}, cell ?? '')))))));
 }
 const cell = (name, ...inner) => el('td', { class: name }, ...inner);
@@ -192,6 +195,7 @@ function translate() {
 const state = () => ({ design: $('design').value, configuration: $('configuration').value || null, parameters: [] });
 
 async function begin(chosen) {
+  say(t('working'));
   start = await call('start', chosen ? { language: chosen } : {});
   language = start.language;
   translate();
@@ -243,7 +247,7 @@ function showBom() {
       : created.has(item.sku) ? el('span', { class: 'warn' }, t('isNew')) : el('span', { class: 'good' }, t('exists'));
     const first = cell('code', item.sku ?? '–');
     first.style.paddingLeft = `${depth * 20}px`;
-    rows.push([first, item.name, cell('number', `${amount(item.quantity)} ${item.unit}`),
+    rows.push([first, item.name, cell('number', `${amount(item.quantity)} ${unit(item.unit)}`),
       cell('quiet', [item.revision, item.drawing_number, item.material, item.finish].filter(Boolean).join(' · ')), known,
       start.company ? el('button', { type: 'button', class: 'small', onclick: () => startAssign(item) }, t('assign')) : '']);
     item.items.forEach((inner) => walk(inner, depth + 1));
@@ -336,10 +340,10 @@ function showCosts(answer) {
     parts.push(el('div', { class: 'card' }, el('div', { class: 'figures' }, ...figures),
       why ? el('p', { class: 'warn', style: 'margin:12px 0 0' }, why) : null, el('p', { class: 'quiet', style: 'margin:12px 0 0' }, t('noLabour'))));
     if (shifts?.length) parts.push(el('div', { class: 'card' }, table([t('number'), t('name'), t('before'), t('after')], shifts.map((shift) =>
-      [cell('code', shift.sku), shift.name, cell('number', `${amount(shift.before)} ${shift.unit}`), cell('number', `${amount(shift.after)} ${shift.unit}`)]))));
+      [cell('code', shift.sku), shift.name, cell('number', `${amount(shift.before)} ${unit(shift.unit)}`), cell('number', `${amount(shift.after)} ${unit(shift.unit)}`)]))));
     parts.push(el('div', { class: 'card' }, table([t('number'), t('name'), t('quantity'), t('price'), t('supplier'), t('time'), t('available'), t('reserved'), t('ordered')], after.lines.map((line) => [
-      cell('code', line.sku), line.name, cell('number', `${amount(line.quantity)} ${line.unit}`),
-      line.price ? cell('number', amount(line.price)) : cell('warn', t('noPrice')), line.supplier ?? '–',
+      cell('code', line.sku), line.name, cell('number', `${amount(line.quantity)} ${unit(line.unit)}`),
+      line.price ? cell('number', amount(line.price).replace(/ 1 ([A-Z]+)$/, (_, code) => ` ${unit(code)}`).replace(/[A-Z]+$/, unit)) : cell('warn', t('noPrice')), line.supplier ?? '–',
       line.delivery_days === null ? '–' : `${line.delivery_days} ${t('days')}`,
       cell(`number ${line.short ? 'bad' : ''}`, after.stock_unknown ? '?' : amount(line.stock?.available ?? 0)),
       cell('number', line.stock ? amount(line.stock.reserved) : '–'),
@@ -367,8 +371,13 @@ function startAssign(item) {
   form.text.value = item.name; form.sku.value = item.sku ?? ''; form.name.value = item.name;
   form.querySelector('details').open = false;
   alertOf($('assign'), ''); $('found').replaceChildren();
+  $('used').textContent = '';
   $('assign').showModal();
   find();
+  // Whoever changes the number sees what else depends on the old one.
+  if (item.sku) call('where-used', { sku: item.sku }).then((used) => {
+    if (assigning === item && used.length) $('used').textContent = `${item.sku} · ${t('usedIn')}: ${used.map((usage) => `${usage.sku} (${amount(usage.quantity).replace(/[A-Z]+$/, unit)})`).join(', ')}`;
+  }, () => {});
 }
 async function find() {
   const form = $('assign').querySelector('form');

@@ -1,6 +1,9 @@
 //! SolidCraft through `solidcraft-cli`, the interface it supports for other programs. A design
 //! file is read as it was last saved; nothing here needs the desktop app to run.
-use crate::cad::{Amount, Assembly, Part};
+use crate::{
+    cad::{Amount, Assembly, Part},
+    text::Language,
+};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::{
@@ -35,6 +38,25 @@ pub enum CadError {
     Answer(String),
     #[error("{0} was saved by somebody else in the meantime; nothing was changed")]
     Changed(PathBuf),
+}
+
+impl CadError {
+    pub fn text(&self, language: Language) -> String {
+        match self {
+            Self::NoProgram(path) if language == Language::De => format!(
+                "solidcraft-cli wurde unter {} nicht gefunden. SolidCraft installieren oder das Programm mit --solidcraft angeben.",
+                path.display()
+            ),
+            Self::Answer(detail) if language == Language::De => {
+                format!("Diese Version versteht die Antwort von SolidCraft nicht: {detail}")
+            }
+            Self::Changed(path) if language == Language::De => format!(
+                "{} wurde inzwischen anderswo gespeichert. Nichts wurde geändert.",
+                path.display()
+            ),
+            other => other.to_string(),
+        }
+    }
 }
 
 type Result<T> = std::result::Result<T, CadError>;
