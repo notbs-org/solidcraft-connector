@@ -1,9 +1,9 @@
 name: Release
-# A tag v1.2.3 publishes the programs people download; its message is the release notes. A change
+# A tag YYYY.MM.DD.N, as in NABS, publishes the programs people download; its message is the release notes. A change
 # to this file or a start by hand only builds them.
 on:
   push:
-    tags: ["v*"]
+    tags: ["20[0-9][0-9].*"]
     branches: ["**"]
     paths: [.github/workflows/release.yml, scripts/licenses.py]
   workflow_dispatch:
@@ -37,11 +37,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - if: startsWith(github.ref, 'refs/tags/')
-        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
       - if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
       - run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then export CONNECTOR_VERSION="$GITHUB_REF_NAME"; fi
           for target in $TARGETS; do
             rustup target add "$target"
             cargo build --locked --release --target "$target"
@@ -63,7 +62,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -81,4 +80,4 @@ jobs:
           cd files
           sha256sum -- * > SHA256SUMS
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-from-tag -- *
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Release $GITHUB_REF_NAME" --notes-from-tag -- *

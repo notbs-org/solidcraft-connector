@@ -22,8 +22,14 @@ use std::{
 };
 
 /// Brings SolidCraft assemblies into Not Another Business System.
+/// The release this program was built for, such as 2026.12.29.1.
+const VERSION: &str = match option_env!("CONNECTOR_VERSION") {
+    Some(release) => release,
+    None => "development",
+};
+
 #[derive(Parser)]
-#[command(version, about)]
+#[command(version = VERSION, about)]
 struct Cli {
     /// Settings file; by default in your settings folder.
     #[arg(long, global = true, value_name = "FILE")]
