@@ -65,9 +65,11 @@ fn control_folder() -> Option<PathBuf> {
 impl Live {
     /// The window started last; nothing when none is open or it lets no program connect.
     pub fn find() -> Result<Option<Self>> {
-        let Some(folder) = control_folder() else {
-            return Ok(None);
-        };
+        control_folder().map_or(Ok(None), |folder| Self::at(&folder))
+    }
+
+    /// The window that left its port and key in this folder.
+    pub fn at(folder: &Path) -> Result<Option<Self>> {
         let Ok(port) = fs::read_to_string(folder.join("current.port")) else {
             return Ok(None);
         };
@@ -189,7 +191,7 @@ impl Live {
             g["id"] == PANEL
                 && g["status"] == "current"
                 && g["package_hash"] == approval
-                && g["folders"][0]["folder"].as_str().map(Path::new) == Some(&*shared)
+                && g["folders"][0]["folder"].as_str().map(plain) == shared.to_str().map(plain)
         });
         Ok(current.then(|| Panel {
             approval: approval.to_owned(),
@@ -255,7 +257,16 @@ fn requests() -> Result<PathBuf> {
         source,
     })?;
     // SolidCraft follows no links.
-    fs::canonicalize(&folder).map_err(lost)
+    let folder = fs::canonicalize(&folder).map_err(lost)?;
+    Ok(folder
+        .to_str()
+        .map(plain)
+        .map_or(folder.clone(), PathBuf::from))
+}
+
+/// Windows puts this before a path it has looked up; people and other programs leave it out.
+fn plain(path: &str) -> &str {
+    path.strip_prefix(r"\\?\").unwrap_or(path)
 }
 
 /// What people did in the panel since the last time, oldest first.

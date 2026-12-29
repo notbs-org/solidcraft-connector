@@ -359,7 +359,10 @@ impl Nominal {
             Self::Integer { value } => value.to_string(),
             Self::Boolean { value: true } => language.pick("ja", "yes").into(),
             Self::Boolean { value: false } => language.pick("nein", "no").into(),
-            Self::Decimal { value, unit } => format!("{value} {unit}"),
+            Self::Decimal { value, unit } => match language {
+                Language::De => format!("{} {unit}", value.replace('.', ",")),
+                Language::En => format!("{value} {unit}"),
+            },
             Self::MultiSelect { values } => values.join(", "),
         }
     }
@@ -495,7 +498,7 @@ impl<'a> Sheet<'a> {
         rows
     }
 
-    /// Sends what stands in the design to NABS, of one attribute or of all. What the design does not
+    /// Sends what stands in the design to NABS. What the design does not
     /// have stays in NABS as it is. Gives the number of values sent.
     pub fn send(&self, nabs: &Nabs, article: &str) -> std::result::Result<usize, AttributeError> {
         let say = |de: String, en: String| {

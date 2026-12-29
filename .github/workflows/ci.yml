@@ -37,7 +37,11 @@ jobs:
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
       - if: runner.os == 'Linux'
-        run: cargo fmt --all -- --check
+        run: |
+          cargo fmt --all -- --check
+          cd panel
+          cargo fmt -- --check
+          PANEL_MANIFEST="$PWD/plugin.json" cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
 
@@ -73,6 +77,8 @@ jobs:
       - run: |
           sh scripts/install-dependency-scanner.sh cargo-audit "$RUNNER_TEMP/tools"
           "$RUNNER_TEMP/tools/cargo-audit" audit
+          "$RUNNER_TEMP/tools/cargo-audit" audit --file panel/Cargo.lock
       - run: |
           sh scripts/install-dependency-scanner.sh cargo-deny "$RUNNER_TEMP/tools"
           "$RUNNER_TEMP/tools/cargo-deny" --locked check licenses sources bans
+          "$RUNNER_TEMP/tools/cargo-deny" --locked --manifest-path panel/Cargo.toml --config deny.toml check licenses sources bans

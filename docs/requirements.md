@@ -6,6 +6,17 @@ around through a database or an internal interface.
 
 ## NABS Core
 
+### Attributes with the role Engineering
+
+The role *Engineering* may read classes and attributes, not assign them: `master-data.classification.assign` is missing.
+
+*Meanwhile:* an administrator makes a role with *Classify articles* and gives it to the API access as well.
+
+*Needed:* that right in the predefined role, in `services/registry/src/access/catalog.json`.
+
+*Done when:* an access with only *Engineering* can store
+`PUT /v1/articles/{id}/classification/revisions/{revision}`.
+
 ### Costs of a structure that is not saved
 
 Not planned in NABS for now.
@@ -52,8 +63,8 @@ Nothing.
 
 Wishes, not conditions:
 
-- Network access for plugins with a permission the user grants, or a way to talk to a local program. That is
-  what a panel inside SolidCraft waits for.
+- Letting a program connect without calling it an AI agent: the switch the panel needs is named *Let AI agents connect*.
+- Panel tables with wider or movable columns, and a list of allowed values in a form that is opened with `forms.open`.
 - `components` and `properties` also in nested rows of `assembly.bom`. The connector asks for them part by part today.
 - Which bodies are sheet metal, for example in `model.body_features`. The connector goes by the feature name `Flange` today.
 - Free properties, such as a drawing number, for the design itself and not only for its components.

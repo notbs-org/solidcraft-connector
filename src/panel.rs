@@ -21,6 +21,8 @@ use std::{
 const NEWS: Duration = Duration::from_secs(30);
 /// How long a design has to rest before it is read.
 const REST: Duration = Duration::from_millis(400);
+/// How long the outcome of a click stays, though its own changes make the panel new.
+const SAID: Duration = Duration::from_secs(10);
 /// Letters in one line of a notice, and of a value beside its name.
 const WIDE: usize = 36;
 const NARROW: usize = 19;
@@ -46,7 +48,7 @@ struct View {
     /// The article a person picked, by number.
     picked: Option<String>,
     stored: Assignment,
-    /// What the last click did; gone with the next change.
+    /// What the last click did; gone a little later.
     notice: Option<String>,
     /// Why NABS did not answer; gone when it does.
     trouble: Option<String>,
@@ -77,14 +79,24 @@ pub fn follow(live: &Live, panel: &Panel, nabs: &Nabs, language: Language) -> Re
     clicks()?;
     let mut read_at = Some(Instant::now());
     let mut asked = None;
+    let mut clicked = Instant::now();
+    // Said once, not with every change.
+    let mut refused = String::new();
     loop {
         if live.changed()? {
             read_at = Some(Instant::now() + REST);
         }
         let mut done = None;
         for click in clicks()? {
-            done = Some(session.act(&click)?);
-            read_at = Some(Instant::now());
+            done = Some(match session.act(&click) {
+                Err(CadError::Refused(why)) => {
+                    session.view.notice = Some(why);
+                    Done::Nothing
+                }
+                other => other?,
+            });
+            clicked = Instant::now();
+            read_at = Some(clicked);
         }
         let news = asked.is_none_or(|last: Instant| last.elapsed() > NEWS)
             || matches!(done, Some(Done::AskAgain));
@@ -95,11 +107,21 @@ pub fn follow(live: &Live, panel: &Panel, nabs: &Nabs, language: Language) -> Re
         if news {
             asked = Some(Instant::now());
         }
-        if done.is_none() {
+        if clicked.elapsed() > SAID {
             session.view.notice = None;
         }
-        session.refresh(news)?;
-        session.show()?;
+        match session.refresh(news).and_then(|()| session.show()) {
+            Ok(()) => refused.clear(),
+            // Without a design there is nothing to read. The next change is another try.
+            Err(CadError::Refused(why)) => {
+                session.shown.clear();
+                if why != refused {
+                    eprintln!("SolidCraft: {why}");
+                    refused = why;
+                }
+            }
+            Err(error) => return Err(error),
+        }
     }
 }
 
@@ -339,6 +361,14 @@ impl Table<'_> {
     }
 }
 
+/// A number as people write it here.
+fn number(text: &str, language: Language) -> String {
+    match language {
+        Language::De => text.replace('.', ","),
+        Language::En => text.to_owned(),
+    }
+}
+
 /// A table on the panel cuts long texts off.
 fn lines(text: &str, width: usize) -> Vec<String> {
     let mut lines = vec![String::new()];
@@ -376,7 +406,10 @@ impl View {
         };
         for line in &costs.lines {
             let price = match &line.price {
-                Some(price) => price.replace(" / 1 EA", "").replace(" / 1 M", "/m"),
+                Some(price) => {
+                    let price = price.replace(" / 1 EA", "").replace(" / 1 M", "/m");
+                    number(&price, language)
+                }
                 None if line.new => say("neu", "new").to_owned(),
                 None => say("kein Preis", "no price").to_owned(),
             };
@@ -387,7 +420,8 @@ impl View {
                 None => "0".to_owned(),
             };
             let mark = if line.short { "✗ " } else { "" };
-            let stock = format!("{mark}{free} / {} {unit}", line.need.quantity);
+            let amounts = format!("{mark}{free} / {}", line.need.quantity);
+            let stock = format!("{} {unit}", number(&amounts, language));
             table.row(
                 &line.need.sku,
                 &[
@@ -399,7 +433,8 @@ impl View {
         }
         // Put together here, so nothing to buy; their attributes count all the same.
         for (sku, item) in plan.assemblies() {
-            let needed = format!("– / {} {}", item.total, language.unit(item.unit));
+            let total = number(&item.total.to_string(), language);
+            let needed = format!("– / {total} {}", language.unit(item.unit));
             let made = say("Baugruppe", "assembly");
             table.row(sku, &[("sku", sku), ("price", made), ("stock", &needed)]);
         }
@@ -426,7 +461,10 @@ impl View {
         };
         let total = match &costs.total {
             _ if costs.withheld => say("nicht sichtbar", "not visible").to_owned(),
-            Some(total) => format!("{} {}", total.amount(), total.currency().as_str()),
+            Some(total) => {
+                let amount = number(&total.amount(), language);
+                format!("{amount} {}", total.currency().as_str())
+            }
             None if costs.draft_in_work => say("Entwurf in Arbeit", "draft in work").to_owned(),
             None => say("unvollständig", "incomplete").to_owned(),
         };

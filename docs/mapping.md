@@ -13,6 +13,7 @@ SolidCraft owns the engineering facts, NABS the commercial ones. Neither overwri
 | Revision and drawing number of a single part | Import report | The drawing itself is kept with the article. |
 | Mass | Net weight in kg | To the gram, for one piece or one metre. Only where the article has a kind and no weight; a different weight in NABS stays and is shown. |
 | Material, finish | – | Shown before the import; SolidCraft's material `Default` counts as none. The import has no field for them. |
+| Free properties `Klasse` or `Class`, and one per attribute by its exact name | Class and attributes of the article | Both ways, on a click. See below. |
 | – | Purchase price, supplier, lead time, stock | Read only. Never sent. |
 
 ## Which rows count
@@ -45,6 +46,16 @@ An assembly weighs what SolidCraft measures for it with everything inside. A par
 material has no weight, and then neither has any assembly around it: the sum would be too low. The preview names
 these parts. A bought part weighs what its model weighs; where the model is only a shape, type the real mass in SolidCraft or
 the weight in NABS.
+
+## Attributes
+
+NABS defines classes and their attributes under *Master data → Article classes*. In SolidCraft an attribute is a free
+property with the same name on every component with that article number.
+
+- Text, whole number, yes or no, one or several of a list, a number with a unit: `12,5`, `12.5` and `12.5 kg` are the
+  same. Another unit is refused, not converted.
+- NABS keeps the class of an article for good. Its required attributes have to be filled before the first sending.
+- Other free properties in SolidCraft stay as they are and are not sent.
 
 ## The reference in the design
 

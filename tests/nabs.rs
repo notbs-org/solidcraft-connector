@@ -2,6 +2,7 @@
 //! NABS itself does with an import is shown by `tests/real.py`.
 use serde_json::{Value, json};
 use solidcraft_connector::{
+    attributes::{Assignment, Catalog, Sheet, Standing},
     cad::{Amount, Assembly, Part},
     config::Config,
     costs::costs,
@@ -61,7 +62,10 @@ fn mock(mut reply: impl FnMut(&str) -> Reply + Send + 'static) -> (Config, Log) 
                 serde_json::from_str(&request.body).unwrap_or(Value::Null),
             ));
             if let Reply::Json(status, value) = reply(url) {
-                answer(&mut connection, status, &value);
+                let place = url
+                    .ends_with("/classification")
+                    .then_some("Content-Location: /x/3");
+                respond(&mut connection, status, place, &value);
             }
         }
     });
@@ -110,10 +114,15 @@ impl Request {
 }
 
 fn answer(connection: &mut TcpStream, status: u16, body: &Value) {
+    respond(connection, status, None, body);
+}
+
+fn respond(connection: &mut TcpStream, status: u16, header: Option<&str>, body: &Value) {
     let body = body.to_string();
+    let header = header.map_or(String::new(), |header| format!("{header}\r\n"));
     let _ = write!(
         connection,
-        "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 {status} X\r\n{header}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
 }
@@ -374,4 +383,111 @@ fn a_weight_alone_is_worth_an_import_and_may_wait_for_the_kind() {
     assert_eq!(planned.without_kind, ["NEW"]);
     assert_eq!(planned.conflicts.len(), 1);
     assert_eq!(planned.conflicts[0].sku, "TOP");
+}
+
+fn conveyor_technology(url: &str) -> Reply {
+    Reply::Json(
+        200,
+        match url.split('?').next().unwrap() {
+            "/v1/classification/attributes" => json!({ "items": [
+                { "id": "a1", "definition": { "name": "Material", "constraint": { "type": "text" } } },
+                { "id": "a2", "definition": { "name": "Protection", "constraint":
+                    { "type": "enum", "allowed_values": ["IP54", "IP65"] } } },
+                { "id": "a3", "definition": { "name": "Load", "constraint":
+                    { "type": "decimal", "unit": "KG" } } },
+            ], "next_after": null }),
+            "/v1/classification/classes" => json!({ "items": [
+                { "id": "c1", "revision": 2, "class": { "name": "Conveyor technology", "attributes": [
+                    { "attribute_id": "a1", "required": true },
+                    { "attribute_id": "a2", "required": false },
+                    { "attribute_id": "a3", "required": false },
+                ] } },
+            ], "next_after": null }),
+            "/v1/articles/old/classification" => json!({
+                "class_id": "c1", "class_revision": 1, "values": [
+                    { "attribute_id": "a1", "nominal": { "type": "text", "value": "S235JR" } },
+                    { "attribute_id": "a3", "nominal": { "type": "decimal", "value": "12.5", "unit": "KG" } },
+                ],
+            }),
+            "/v1/articles/new/classification" => return Reply::Json(404, json!({ "status": 404 })),
+            _ => return Reply::Json(201, json!({})),
+        },
+    )
+}
+
+fn properties(pairs: &[(&str, &str)]) -> std::collections::BTreeMap<String, String> {
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).into(), (*v).into()))
+        .collect()
+}
+
+#[test]
+fn attributes_go_to_nabs_as_the_next_revision_and_nothing_is_lost_there() {
+    let (config, log) = mock(conveyor_technology);
+    let nabs = Nabs::connect(&config).unwrap();
+    let catalog = Catalog::load(&nabs).unwrap();
+    let stored = Assignment::load(&nabs, "old").unwrap();
+    let design = properties(&[("Protection", "ip65"), ("Load", "13,50 kg")]);
+    let sheet = Sheet::new(&catalog, &design, &stored, Language::En);
+    let standing: Vec<Standing> = sheet.rows().iter().map(|row| row.standing).collect();
+    assert_eq!(
+        standing,
+        [
+            Standing::OnlyNabs,
+            Standing::OnlyNabs,
+            Standing::OnlyCad,
+            Standing::Differs
+        ]
+    );
+    assert_eq!(sheet.send(&nabs, "old").unwrap(), 2);
+    let (call, _, body) = log.lock().unwrap().last().unwrap().clone();
+    assert_eq!(call, "PUT /v1/articles/old/classification/revisions/4");
+    assert_eq!(body["class_revision"], 2);
+    assert_eq!(
+        body["values"],
+        json!([
+            { "attribute_id": "a1", "nominal": { "type": "text", "value": "S235JR" } },
+            { "attribute_id": "a2", "nominal": { "type": "enum", "value": "IP65" } },
+            { "attribute_id": "a3", "nominal": { "type": "decimal", "value": "13.5", "unit": "KG" } },
+        ])
+    );
+}
+
+#[test]
+fn attributes_of_nabs_come_into_the_design_under_the_names_it_uses() {
+    let (config, _) = mock(conveyor_technology);
+    let nabs = Nabs::connect(&config).unwrap();
+    let catalog = Catalog::load(&nabs).unwrap();
+    let stored = Assignment::load(&nabs, "old").unwrap();
+    let design = properties(&[("Load", "10"), ("Colour", "blue")]);
+    let sheet = Sheet::new(&catalog, &design, &stored, Language::De);
+    assert_eq!(
+        sheet.take(),
+        properties(&[
+            ("Klasse", "Conveyor technology"),
+            ("Material", "S235JR"),
+            ("Load", "12,5 KG")
+        ])
+    );
+}
+
+#[test]
+fn nothing_is_sent_that_nabs_would_not_take() {
+    let (config, log) = mock(conveyor_technology);
+    let nabs = Nabs::connect(&config).unwrap();
+    let catalog = Catalog::load(&nabs).unwrap();
+    let stored = Assignment::load(&nabs, "new").unwrap();
+    let why = |pairs: &[(&str, &str)]| {
+        let design = properties(pairs);
+        let sheet = Sheet::new(&catalog, &design, &stored, Language::En);
+        sheet.send(&nabs, "new").unwrap_err().to_string()
+    };
+    let class = ("Class", "conveyor technology");
+    assert!(why(&[]).contains("Enter the class first"));
+    assert!(why(&[class]).contains("Material"));
+    assert!(why(&[class, ("Material", "x"), ("Protection", "IP99")]).contains("IP54, IP65"));
+    assert!(why(&[class, ("Material", "x"), ("Load", "3 LB")]).contains("KG"));
+    let log = log.lock().unwrap();
+    assert!(log.iter().all(|(call, ..)| call.starts_with("GET")));
 }

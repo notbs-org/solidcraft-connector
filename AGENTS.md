@@ -5,7 +5,8 @@ Brings SolidCraft assemblies into [Not Another Business System](https://github.c
 
 - **Optional.** NABS works without this program and SolidCraft too. No service in NABS, no database,
   no state of its own: what is new or changed is always asked from NABS.
-- **Published interfaces only.** NABS over its HTTP API, SolidCraft over `solidcraft-cli`. If
+- **Published interfaces only.** NABS over its HTTP API, SolidCraft over `solidcraft-cli`,
+  its control channel and its plugin interface. If
   something is missing there, write it into [docs/requirements.md](docs/requirements.md) instead of
   working around it.
 - **People decide.** Reading and previews change nothing. An import, an upload and writing into a
@@ -23,9 +24,10 @@ Brings SolidCraft assemblies into [Not Another Business System](https://github.c
 cargo fmt --all -- --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
+(cd panel && cargo fmt --check && PANEL_MANIFEST=$PWD/plugin.json cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings)
 python3 tests/real.py   # needs SolidCraft and a NABS test instance, see the file
 ```
 
-CI runs the first three. Say in the pull request whether you ran the last one. User-visible changes
+CI runs all but the last. Say in the pull request whether you ran the last one. User-visible changes
 get one line `Changelog: <one plain sentence>` in the pull request. No process documents, evidence
 files or run logs in the repository.

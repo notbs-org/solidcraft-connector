@@ -2,20 +2,21 @@
 
 Brings assemblies from [SolidCraft](https://solidcraft.io) into
 [Not Another Business System](https://github.com/notbs-org/core): the bill of materials with all its levels,
-articles, drawings. Back come article numbers, prices, stock and delivery times.
+articles, drawings. Back come article numbers, prices, stock and delivery times, shown inside SolidCraft while you
+design. Article attributes can be kept up on either side.
 
 It answers the questions between design and purchasing: *Which of these parts do we have already? What
 does the conveyor cost when it gets a metre longer, and what do we have to order for it?*
 
-![The connector beside the example conveyor](docs/bill-of-materials.png)
+![Prices and stock from NABS beside the example conveyor](docs/panel.png)
 
-It is a small program on the designer's computer. NABS needs no extra service, SolidCraft no plugin, and
-nothing in it needs AI.
+It is a small program on the designer's computer. NABS needs no extra service, and nothing in it needs AI.
 
 ## Install
 
 You need NABS 2026.12.29.3 or newer with manufacturing switched on, and `solidcraft-cli`, the command line program of
-SolidCraft 0.76 or newer ([download](https://github.com/tangency-labs/solidcraft/releases)).
+SolidCraft 0.76 or newer ([download](https://github.com/tangency-labs/solidcraft/releases)). The panel inside
+SolidCraft needs 0.77.
 
 Then fetch the connector in a terminal. Linux (x86-64):
 
@@ -56,7 +57,29 @@ solidcraft-connector connect --url https://erp.example.com --client-id api-…
 It asks for the secret and keeps it in a file only you can read
 ([example](examples/connector.example.toml)). A NABS with a certificate of its own needs `--ca-file`.
 
-## Use
+To send article attributes, the access needs one more role with the right *Classify articles* (*Artikel klassifizieren*).
+
+## In SolidCraft, while you design
+
+Once in SolidCraft: *Preferences → Assistant → Agents through MCP → Let AI agents connect*. It opens SolidCraft to
+programs on this computer that run as you; no AI is involved. Then:
+
+```sh
+solidcraft-connector live
+```
+
+asks once before it adds the panel *NABS* to SolidCraft, and keeps it up to date until you stop it.
+
+- **Parts** shows price, free stock and quantity needed of every article, and the material cost of the whole design.
+  Add or remove a part and the numbers follow at once. News from NABS arrive within half a minute, or with *Refresh*.
+- **Attributes** shows those of the article you picked, SolidCraft beside NABS: ✓ same, ≠ different, ✗ not allowed.
+  Double-click one to edit it. *Send to NABS* and *Take from NABS* bring all attributes of the article across.
+
+In SolidCraft the attributes are free properties of the component, saved with the design. Nothing crosses by itself.
+
+![Attributes of an article on both sides](docs/attributes.png)
+
+## In the browser
 
 ```sh
 solidcraft-connector open my-designs
@@ -97,7 +120,7 @@ and made-up suppliers, prices and stock for a **test** NABS. The [walk-through](
 
 ## Good to know
 
-- The connector reads the design as it was last saved. Close it in SolidCraft before assigning an article.
+- Except for `live`, the connector reads the design as it was last saved. Close it in SolidCraft before assigning an article.
 - An assigned number replaces a part number that SolidCraft works out from a formula, in every configuration.
 - Prices, suppliers, names and weights that NABS holds stay as they are. What goes where: [mapping](docs/mapping.md).
 - NABS takes the weight of an article once somebody has chosen its kind there. New articles have none: choose it,
