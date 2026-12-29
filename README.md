@@ -90,8 +90,8 @@ and made-up suppliers, prices and stock for a **test** NABS. The [walk-through](
 - An assigned number replaces a part number that SolidCraft works out from a formula, in every configuration.
 - Prices, suppliers and names that NABS holds stay as they are. What goes where: [mapping](docs/mapping.md).
 - Material costs are for purchased parts. NABS works out labour in the quotation, so a design comparison has none.
-- NABS cannot keep STEP, DXF, GLB or `.sc` files yet; they stay beside the design.
-  This and more is in [what the connector needs from others](docs/requirements.md).
+- STEP, DXF, GLB and `.sc` files stay beside the design. They are large, and NABS only needs drawing and picture.
+- What would help from other repositories: [requirements](docs/requirements.md).
 
 ## Develop
 

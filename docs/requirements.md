@@ -1,68 +1,80 @@
 # What the connector needs from others
 
-Each entry says what is missing, what the connector does meanwhile, and the smallest interface that would do.
-Nothing here is worked around through a database or an internal interface.
+The connector works with NABS as it is. These are requests to the other repositories, most useful first: what is
+missing, what the connector does meanwhile, and the smallest interface that would do. Nothing here is worked
+around through a database or an internal interface.
 
 ## NABS Core
 
-### 1. CAD files as documents
-
-`POST /v1/documents/uploads` accepts PDF, PNG, JPEG, SVG, text and mail files. STEP, DXF, GLB and `.sc` are refused.
-
-*Meanwhile:* they are written to a folder beside the design.
-
-*Needed:* the media types `model/step`, `image/vnd.dxf`, `model/gltf-binary` and, for native files, one
-type for "original CAD file" that is only ever downloaded. A category `cad_model` beside `drawing`. A size limit of its
-own: the default of 5 MiB for uploads is small for a STEP file of an assembly.
-
-### 2. Costs of a structure that is not saved
+### 1. Costs of a structure that is not saved
 
 `boms:import?dry_run=true` answers with one material total. It needs the permission to write drafts, has no
-line costs, no labour, and gives the total of the stored draft when a person edits one.
+line costs, and gives the total of the stored draft when a person edits one.
 
-*Meanwhile:* the total comes from the dry run; the lines show prices as stored in the article.
+*Meanwhile:* the total comes from the dry run; the lines show prices as stored in the article. While somebody
+edits a draft there is no total.
 
-*Needed:* a read-only calculation that takes the body of the import:
+*Needed:* a calculation that reads only, always of the structure that was sent:
 
 ```
-POST /v1/manufacturing/boms:calculate      permission: manufacturing.plan.read
-{ "quantity": "1", …the body of boms:import… }
-→ { "material": Money|null, "labour": Money|null, "total": Money|null,
-    "lines": [{ "sku", "quantity", "unit", "unit_cost": Money|null, "cost": Money|null,
-                "supplier", "lead_time_days", "available", "missing": ["price", "supplier"] }],
-    "earliest_delivery": date|null }
+POST /v1/manufacturing/boms:calculate
+permissions: manufacturing.plan.read, master-data.article.read
+body:        as for boms:import
+answer:      as for GET /v1/manufacturing/explosions?include=costs
 ```
 
-Labour as in the quotation calculation. With this the connector could drop its requests per article.
+Without `master-data.purchase-price.read` prices are left out and `costs_withheld` is true, as there. An article NABS
+does not know has no price. No labour: NABS keeps hours in the calculation of a quotation, not in the structure.
 
-### 3. Engineering facts in the BOM import
+*Done when:* nothing is stored, a draft in work does not change the answer, and an access without
+`manufacturing.bom-revision.draft` can ask.
 
-A node has no field for whether a part is made or bought, for material, finish or net weight. Every part without
-contents becomes `bought_in_part`, also a bracket the company bends itself. Drawing number and CAD revision
-of a single part are kept in the import report only.
-
-*Meanwhile:* they are shown before the import.
-
-*Needed:* optional `procurement` (`made`, `bought`), `net_weight_kg`, `material`, `surface` for a node, filled only
-where NABS has nothing, reported as a conflict otherwise. Drawing number and CAD revision readable at the article.
-
-### 4. The next article number
+### 2. The next article number
 
 There is no way to ask for one.
 
 *Meanwhile:* a person types the number.
 
-*Needed:* `POST /v1/articles:register` without `sku`, or with `sku_series`, that answers with the number it gave.
+*Needed:* a proposal that reserves nothing:
 
-### 5. Smaller ones
+```
+GET /v1/articles:next-sku?prefix=CV-MB-      permission: master-data.article.read
+→ { "sku": "CV-MB-012" }                     one after the highest number with this prefix
+```
 
-- `409` from `POST /v1/articles:register` has no `code`; every other refusal has one.
-- A ready-made role "CAD connector" with the permissions in the [README](../README.md#connect).
+*Done when:* the digits keep their width (`011` → `012`). Two people may get the same proposal; the second
+registration is refused with the code from request 3.
 
-## NABS UI
+### 3. A code for an article number that is taken
 
-A 3D view in the article, once GLB files can be documents. The connector already writes one GLB per assembly.
-`<model-viewer>` or three.js can show it; loaded only when opened, with the drawing picture as the alternative.
+`409` from `POST /v1/articles:register` says so only in its text.
+
+*Meanwhile:* the connector shows the text NABS sends, in English only.
+
+*Needed:* `"code": "sku_exists"` in the problem answer. The contract allows such a member and Manufacturing
+sends codes already; the shared `Problem` of the SDK has no field for it.
+
+### 4. Net weight in the BOM import
+
+Articles have `net_weight_kg`, but `boms:import` has no field for it.
+
+*Meanwhile:* the weight is shown before the import and not sent.
+
+*Needed:* optional `net_weight_kg` for a node and for the top article, filled only where the article has none, otherwise a
+conflict like the purchase price. Filling it must not decide the kind of an article.
+
+### 5. A ready-made role
+
+*Meanwhile:* an administrator picks the permissions from the [README](../README.md#connect).
+
+*Needed:* a role "CAD connector" with these permissions. It releases nothing.
+
+### Not needed
+
+- **CAD files in NABS.** STEP, GLB, DXF and `.sc` files are large and belong in the project folder. Drawings as PDF and a
+  picture at the article are enough, and work today.
+- **Fields for material and finish.** Articles have classes and attributes for this.
+- **Labour in the comparison.** See request 1.
 
 ## NABS SDK
 

@@ -5,11 +5,9 @@ stock, documents, a window in the browser and the command line.
 
 ## Next
 
-- **STEP, DXF, GLB and the design itself in NABS**, as soon as it accepts these files
-  ([requirement 1](docs/requirements.md)). Then also an interactive 3D view beside the article.
 - **Ready-made programs** for Windows, macOS and Linux, so nobody has to install Rust.
-- **Material, weight and finish of parts** in NABS, as soon as the import has fields for them.
-- **Manufacturing costs in the comparison**, as soon as NABS offers a calculation for a structure that is not saved.
+- **Costs without the right to write drafts, a proposed article number and the net weight in the import**, if NABS
+  takes up the [requirements](docs/requirements.md).
 
 ## Later
 

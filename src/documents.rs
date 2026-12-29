@@ -21,7 +21,7 @@ use ureq::http::Method;
 pub struct Output {
     pub path: PathBuf,
     pub title: String,
-    /// The article it belongs to; missing for files NABS does not take yet.
+    /// The article it belongs to; missing for files that stay on this computer.
     pub sku: Option<String>,
     pub kind: Kind,
 }

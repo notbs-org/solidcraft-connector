@@ -10,8 +10,8 @@ SolidCraft owns the engineering facts, NABS the commercial ones. Neither overwri
 | Bill of materials quantity in mm | Quantity of the BOM line, in `M` | Whole millimetres. The article must be counted in metres in NABS. |
 | Revision of an assembly | CAD revision of the BOM draft | NABS numbers its own revisions when a person releases. |
 | Free property `Drawing number` or `Zeichnungsnummer` | Drawing number of the BOM draft | For the design itself: `drawing_number` under the key `org.notbs.article` in its properties. |
-| Revision and drawing number of a single part | Import report | NABS has no field for them yet. |
-| Material, finish, mass | – | Shown before the import; SolidCraft's material `Default` counts as none. NABS has no field in the import yet. |
+| Revision and drawing number of a single part | Import report | The drawing itself is kept with the article. |
+| Material, finish, mass | – | Shown before the import; SolidCraft's material `Default` counts as none. The import has no field for them. |
 | – | Purchase price, supplier, lead time, stock | Read only. Never sent. |
 
 ## Which rows count
