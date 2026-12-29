@@ -14,7 +14,8 @@ nothing in it needs AI.
 
 ## Install
 
-You need [SolidCraft](https://solidcraft.io) 0.76 or newer with its command line program `solidcraft-cli`,
+You need `solidcraft-cli`, the command line program of SolidCraft 0.76 or newer
+([download](https://github.com/tangency-labs/solidcraft/releases)),
 a NABS with manufacturing switched on, and [Rust](https://rustup.rs) to build the connector:
 
 ```sh
@@ -58,8 +59,10 @@ opens the connector in the browser, for the designs in that folder. Save a desig
 2. **Compare** shows where the design and NABS differ, down to the line.
 3. **Costs & stock** shows prices, suppliers, delivery times and stock, and what another configuration or
    length changes.
-4. **Documents** writes the drawings as PDF, a picture, STEP and GLB beside the design, and keeps drawings
-   and picture with the article in NABS.
+4. **Documents** writes the drawings as PDF, a picture, STEP, GLB and flat patterns as DXF beside the design,
+   and keeps drawings and picture with the article in NABS.
+
+![What a conveyor of 3000 mm costs more than one of 2000 mm](docs/costs.png)
 
 A person then releases the drafts in NABS. The connector cannot.
 
@@ -84,6 +87,7 @@ and made-up suppliers, prices and stock for a **test** NABS. The [walk-through](
 ## Good to know
 
 - The connector reads the design as it was last saved. Close it in SolidCraft before assigning an article.
+- An assigned number replaces a part number that SolidCraft works out from a formula, in every configuration.
 - Prices, suppliers and names that NABS holds stay as they are. What goes where: [mapping](docs/mapping.md).
 - Material costs are for purchased parts. NABS works out labour in the quotation, so a design comparison has none.
 - NABS cannot keep STEP, DXF, GLB or `.sc` files yet; they stay beside the design.

@@ -53,7 +53,7 @@ def main():
         for expected in [
             (0, RUN + "2000", "1", "EA"), (1, RUN + "RL-400", "6", "EA"), (2, "6202", "2", "EA"),
             (1, "BLT-PVC-400", "4.3", "M"), (2, "PR-80X40", "4", "M"), (2, "GBX-050-20", "1", "EA"),
-            (2, RUN + "RL-400", "1", "EA"), (1, "ISO-4014-M8X30", "8", "EA"),
+            (2, RUN + "RL-400", "1", "EA"), (1, "ISO-4017-M8X30", "8", "EA"),
         ]:
             assert expected in parts, (expected, parts)
         numbers = {sku for _, sku, _, _ in parts}
@@ -94,11 +94,18 @@ def main():
         assert kept and set(kept) == {"new"}, first
         second = [entry["nabs"] for entry in connector("documents", design, *short) if entry["nabs"]]
         assert set(second) == {"unchanged"}, second
+        made = {pathlib.Path(entry["file"]["path"]).suffix for entry in first}
+        assert made == {".pdf", ".png", ".step", ".glb", ".dxf"}, made
         step(f"{len(kept)} documents kept with their articles, unchanged the second time")
 
+        # A number that is on another part already must not slip into an import.
         connector("assign", design, "Sensor bracket", "FT-M12-50")
-        assert "FT-M12-50" in {i["sku"] for _, i in flat(connector("read", design, *short)["top"]) if i["component"] == "Sensor bracket"}
-        step("an article number written into the design and read back")
+        connector("read", design, *short, code=2)
+        connector("create", RUN + "SB-011", "Sensor bracket, wider")
+        connector("assign", design, "Sensor bracket", RUN + "SB-011")
+        plan = connector("read", design, *short)
+        assert RUN + "SB-011" in {i["sku"] for _, i in flat(plan["top"]) if i["component"] == "Sensor bracket"}
+        step("an article created and assigned in the design; a number used twice is refused")
 
 
 if __name__ == "__main__":

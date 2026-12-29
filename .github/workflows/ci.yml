@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Mocked and simulated tests only; tests/real.py needs SolidCraft and a NABS test instance.
+  # Mocked and simulated tests; tests/real.py also needs a NABS test instance.
   rust:
     strategy:
       fail-fast: false
@@ -40,6 +40,29 @@ jobs:
         run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+
+  # The example, built and read with the real SolidCraft.
+  example:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SOLIDCRAFT: solidcraft-cli-0.76.0-linux-x86_64.tar.gz
+      SOLIDCRAFT_SHA256: "223e920db124747d6df5f3317d051c2f8ee2fe21f37e1873889454be6d26019b"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/tangency-labs/solidcraft/releases/download/v0.76.0/$SOLIDCRAFT"
+          echo "$SOLIDCRAFT_SHA256  $SOLIDCRAFT" | sha256sum --check
+          mkdir solidcraft && tar -xzf "$SOLIDCRAFT" -C solidcraft
+          dirname "$(find "$PWD/solidcraft" -name solidcraft-cli -type f)" >> "$GITHUB_PATH"
+      - run: solidcraft-cli run examples/conveyor.json --save conveyor.sc --quiet
+      - run: |
+          cargo run --locked --quiet -- read conveyor.sc --configuration "3000 mm" | tee parts.txt
+          grep -q "9 pcs × CV-RL-400" parts.txt
+          grep -q "6.3 m × BLT-PVC-400" parts.txt
+          cargo run --locked --quiet -- documents conveyor.sc --export-only
 
   audit:
     runs-on: ubuntu-24.04

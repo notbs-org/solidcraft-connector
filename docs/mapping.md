@@ -11,7 +11,7 @@ SolidCraft owns the engineering facts, NABS the commercial ones. Neither overwri
 | Revision of an assembly | CAD revision of the BOM draft | NABS numbers its own revisions when a person releases. |
 | Free property `Drawing number` or `Zeichnungsnummer` | Drawing number of the BOM draft | For the design itself: `drawing_number` under the key `org.notbs.article` in its properties. |
 | Revision and drawing number of a single part | Import report | NABS has no field for them yet. |
-| Material, finish, mass | – | Shown before the import. NABS has no field in the import yet. |
+| Material, finish, mass | – | Shown before the import; SolidCraft's material `Default` counts as none. NABS has no field in the import yet. |
 | – | Purchase price, supplier, lead time, stock | Read only. Never sent. |
 
 ## Which rows count
@@ -46,4 +46,5 @@ Assigning an article writes its number as the part number, and beside it under `
 { "sku": "CV-RL-400", "id": "6f1d0e62-3b6c-4a55-9b0e-4d0a8a1c7e10" }
 ```
 
-The ID stays the same when an article is renamed. Everything else in the design stays as it is.
+The ID stays the same when an article is renamed. A part number that SolidCraft works out by a formula, such as
+`CV-FR-{length}`, becomes this one number for every configuration: type a new formula in SolidCraft instead. Everything else in the design stays as it is.

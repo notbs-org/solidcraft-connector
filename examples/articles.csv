@@ -6,11 +6,11 @@ BLT-PVC-400,"PVC belt 400 mm, 2-ply",bought_in_part,M,23.40,EUR,1,M,S-DRIVES,10
 PR-80X40,Steel profile 80x40x3,bought_in_part,M,11.80,EUR,1,M,S-PROFILES,5
 FT-M12-50,"Levelling foot M12, 50 mm plate",bought_in_part,,3.90,EUR,1,,S-PROFILES,5
 SEN-PE-18,"Photoelectric sensor M18, PNP",bought_in_part,,41.00,EUR,1,,S-SENSORS,7
-ISO-4762-M8X20,Socket head cap screw ISO 4762 M8x20,bought_in_part,,14.00,EUR,100,,S-SCREWS,2
-ISO-4762-M6X16,Socket head cap screw ISO 4762 M6x16,bought_in_part,,9.00,EUR,100,,S-SCREWS,2
-ISO-4014-M8X30,Hexagon head bolt M8x30,bought_in_part,,16.00,EUR,100,,S-SCREWS,2
-ISO-7089-M8,Washer ISO 7089 M8,bought_in_part,,3.00,EUR,100,,S-SCREWS,2
-ISO-4032-M8,Hexagon nut ISO 4032 M8,bought_in_part,,5.00,EUR,100,,S-SCREWS,2
+ISO-4762-M8X20,Socket head cap screw M8x20,bought_in_part,,14.00,EUR,100,,S-SCREWS,2
+ISO-4762-M6X16,Socket head cap screw M6x16,bought_in_part,,9.00,EUR,100,,S-SCREWS,2
+ISO-4017-M8X30,Hex head bolt / screw M8x30,bought_in_part,,16.00,EUR,100,,S-SCREWS,2
+ISO-7089-M8,Plain washer M8,bought_in_part,,3.00,EUR,100,,S-SCREWS,2
+ISO-4032-M8,Hex nut M8,bought_in_part,,5.00,EUR,100,,S-SCREWS,2
 CV-CM-400,Cross member 400 mm,bought_in_part,,7.20,EUR,1,,S-METAL,12
 CV-LP-650,"Leg profile 40x40, 650 mm",bought_in_part,,9.60,EUR,1,,S-METAL,12
 CV-RT-400,"Roller tube 60x3, 400 mm",bought_in_part,,8.90,EUR,1,,S-METAL,12

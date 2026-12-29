@@ -576,7 +576,8 @@ impl Reader {
                 component: row.definition.clone(),
                 revision: row.revision.as_ref().and_then(some),
                 drawing_number: details["properties"].as_object().and_then(drawing_number),
-                material: some(&row.material),
+                // What a body has before somebody chooses one.
+                material: some(&row.material).filter(|name| name != "Default"),
                 finish: some(&row.finish),
                 // The mass of an assembly is that of its parts, which stand on their own.
                 mass_g: row.mass_g.filter(|_| parts_inside.is_empty()),
@@ -601,4 +602,95 @@ fn drawing_number(properties: &Map<String, Value>) -> Option<String> {
             .then(|| text(value))
             .flatten()
     })
+}
+
+/// Simulated: the answers SolidCraft 0.76 gave for `examples/conveyor.json`, without running it.
+/// `tests/real.py` asks the program itself.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mapping::{Item, Plan};
+
+    fn recorded(commands: &[Value]) -> Result<Vec<Value>> {
+        let known: Vec<Value> =
+            serde_json::from_str(include_str!("../tests/recorded/conveyor-3000.json"))
+                .map_err(|error| CadError::Answer(error.to_string()))?;
+        let answer = |command: &Value| {
+            let found = known.iter().find(|entry| {
+                entry["command"] == command["command"] && entry["params"] == command["params"]
+            });
+            found
+                .map(|entry| entry["result"].clone())
+                .ok_or_else(|| CadError::Answer(command.to_string()))
+        };
+        commands.iter().map(answer).collect()
+    }
+
+    #[allow(clippy::unwrap_used)]
+    fn conveyor() -> Assembly {
+        let state = State {
+            configuration: Some("3000 mm".into()),
+            parameters: Vec::new(),
+        };
+        read(recorded, &state, "conveyor.sc", "conveyor").unwrap()
+    }
+
+    fn find<'a>(item: &'a Item, path: &[&str]) -> Option<&'a Item> {
+        let Some((sku, rest)) = path.split_first() else {
+            return Some(item);
+        };
+        let inner = item.items.iter().find(|i| i.sku.as_deref() == Some(sku))?;
+        find(inner, rest)
+    }
+
+    #[test]
+    fn quantities_are_per_assembly_and_lengths_follow_the_configuration() {
+        let plan = Plan::of(&conveyor());
+        assert_eq!(plan.top.sku.as_deref(), Some("CV-3000"));
+        assert!(!plan.blocked(), "{:?}", plan.issues);
+        for (path, quantity, unit) in [
+            (&["CV-RL-400"][..], "9", "EA"),
+            (&["CV-RL-400", "6202"], "2", "EA"),
+            (&["CV-DR-100", "CV-RL-400"], "1", "EA"),
+            (&["BLT-PVC-400"], "6.3", "M"),
+            (&["CV-FR-3000", "PR-80X40"], "6", "M"),
+            (&["CV-FR-3000", "CV-CM-400"], "6", "EA"),
+            (&["ISO-4017-M8X30"], "12", "EA"),
+        ] {
+            let item = find(&plan.top, path);
+            assert_eq!(
+                item.map(|i| (i.quantity.to_string(), i.unit)),
+                Some((quantity.to_owned(), unit)),
+                "{path:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn bought_parts_stay_closed_and_references_stay_out() {
+        let plan = Plan::of(&conveyor());
+        let gearbox = find(&plan.top, &["CV-DR-100", "GBX-050-20"]);
+        assert!(gearbox.is_some_and(|item| item.bought && item.items.is_empty()));
+        for sku in ["CRATE", "SET-LEG", "GBX-H"] {
+            assert!(find(&plan.top, &[sku]).is_none(), "{sku}");
+        }
+    }
+
+    #[test]
+    fn engineering_facts_come_along_at_every_level() {
+        let plan = Plan::of(&conveyor());
+        assert_eq!(plan.top.drawing_number.as_deref(), Some("CV-DWG-100"));
+        let bracket = find(&plan.top, &["CV-DR-100", "CV-MB-010"]);
+        let facts = bracket.map(|item| {
+            [
+                &item.revision,
+                &item.drawing_number,
+                &item.material,
+                &item.finish,
+            ]
+            .map(|fact| fact.clone().unwrap_or_default())
+        });
+        let expected = ["C", "CV-DWG-141", "Steel", "powder coat RAL 5010"].map(str::to_owned);
+        assert_eq!(facts, Some(expected));
+    }
 }

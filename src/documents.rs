@@ -31,7 +31,7 @@ pub struct Output {
 pub enum Kind {
     Drawing,
     Preview,
-    /// STEP and GLB: for a supplier or a viewer, on this computer only.
+    /// STEP, GLB and DXF: for a supplier or a viewer, on this computer only.
     Model,
 }
 
@@ -43,7 +43,7 @@ pub enum Kept {
     Unchanged,
 }
 
-/// Writes every drawing as PDF, a picture and the model as STEP and GLB into `folder`.
+/// Writes every drawing as PDF, a picture the model as STEP and GLB, and flat patterns as DXF into `folder`.
 pub fn export(
     solidcraft: &SolidCraft,
     design: &Path,
@@ -96,6 +96,7 @@ pub fn export(
             kind: Kind::Model,
         });
     }
+    outputs.extend(flat_patterns(solidcraft, design, state, plan, &folder)?);
     // The picture is taken of the saved design in the state that was asked for.
     let shown = folder.join(format!(".{top}.sc"));
     let result = solidcraft
@@ -113,6 +114,60 @@ pub fn export(
         });
     let _ = fs::remove_file(&shown);
     result
+}
+
+/// Bent sheet metal as DXF, for the laser. SolidCraft does not say which bodies are sheet metal, so
+/// this asks for the flat pattern of those with a flange.
+fn flat_patterns(
+    solidcraft: &SolidCraft,
+    design: &Path,
+    state: &State,
+    plan: &Plan,
+    folder: &Path,
+) -> Result<Vec<Output>, CadError> {
+    let mut commands = state.commands();
+    commands.push(command("model.body_features", json!({})));
+    let results = solidcraft.run(design, &commands, None)?;
+    let bodies = results
+        .last()
+        .and_then(|result| result["bodies"].as_array());
+    let mut outputs = Vec::new();
+    for body in bodies.into_iter().flatten() {
+        let mut features = body["features"].as_array().into_iter().flatten();
+        let bent = features.any(|f| f["name"].as_str().is_some_and(|n| n.contains("Flange")));
+        let Some(body) = body["body"].as_str().filter(|_| bent) else {
+            continue;
+        };
+        let name = component_sku(&plan.top, body).unwrap_or(body);
+        let path = folder.join(format!("{}.dxf", file_name(name)));
+        let mut commands = state.commands();
+        commands.push(command(
+            "sheet.export_dxf",
+            json!({ "body": body, "path": path }),
+        ));
+        match solidcraft.run(design, &commands, None) {
+            Ok(_) => outputs.push(Output {
+                path,
+                title: format!("{name} DXF"),
+                sku: None,
+                kind: Kind::Model,
+            }),
+            // No sheet metal after all.
+            Err(CadError::Refused(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(outputs)
+}
+
+/// The article of the component a body is named after.
+fn component_sku<'a>(item: &'a Item, body: &str) -> Option<&'a str> {
+    if item.component == body {
+        return item.sku.as_deref();
+    }
+    item.items
+        .iter()
+        .find_map(|inner| component_sku(inner, body))
 }
 
 /// The folder beside a design for the files made from it: `conveyor-files` for `conveyor.sc`.

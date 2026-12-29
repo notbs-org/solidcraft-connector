@@ -126,7 +126,7 @@ const words = {
   working: ['SolidCraft liest die Konstruktion …', 'SolidCraft reads the design …'], asking: ['NABS wird gefragt …', 'Asking NABS …'], importing: ['Wird übernommen …', 'Importing …'], exporting: ['Dateien werden geschrieben und abgelegt …', 'Writing and storing the files …'],
   none: ['In diesem Ordner liegt keine SolidCraft-Datei (.sc):', 'There is no SolidCraft file (.sc) in this folder:'],
   quantity: ['Menge', 'Quantity'], details: ['Revision · Zeichnung · Material · Oberfläche', 'Revision · drawing · material · finish'], inNabs: ['In NABS', 'In NABS'],
-  exists: ['vorhanden', 'exists'], isNew: ['wird angelegt', 'will be created'], noNumber: ['fehlt', 'missing'],
+  exists: ['vorhanden', 'exists'], isNew: ['neu', 'new'], noNumber: ['fehlt', 'missing'],
   open: ['Vor dem Übernehmen klären', 'To settle before importing'], hints: ['Hinweise', 'Notes'],
   result: ['Was beim Übernehmen passiert', 'What an import does'],
   newArticles: ['neue Artikel', 'new articles'], newDrafts: ['neue Entwürfe', 'new drafts'], same: ['unverändert', 'unchanged'],
@@ -142,7 +142,7 @@ const words = {
   incomplete: ['unvollständig', 'incomplete'], noPrice: ['kein Preis', 'no price'], missingPrices: ['Preise fehlen', 'Prices are missing'], withheld: ['Der API-Zugang darf keine Einkaufspreise sehen.', 'The API access may not see purchase prices.'], inWork: ['Nicht berechenbar, solange jemand den Entwurf in NABS bearbeitet.', 'Cannot be worked out while somebody edits the draft in NABS.'],
   noLabour: ['Ohne Fertigung: Arbeitszeit kalkuliert NABS erst im Angebot.', 'Without manufacturing: NABS calculates labour in the quotation.'],
   price: ['Einkaufspreis', 'Purchase price'], supplier: ['Lieferant', 'Supplier'], time: ['Lieferzeit', 'Delivery'], available: ['Verfügbar', 'Available'], reserved: ['Reserviert', 'Reserved'], ordered: ['Bestellt', 'On order'], unknownStock: ['Bestand nicht abrufbar', 'stock cannot be read'],
-  documentsHint: ['Schreibt Zeichnungen (PDF), ein Bild, STEP und GLB in einen Ordner neben der Konstruktion. Zeichnungen und Bild kommen zum Artikel in NABS.', 'Writes drawings (PDF), a picture, STEP and GLB into a folder beside the design. Drawings and picture go to the article in NABS.'],
+  documentsHint: ['Schreibt Zeichnungen (PDF), ein Bild, STEP, GLB und Abwicklungen (DXF) in einen Ordner neben der Konstruktion. Zeichnungen und Bild kommen zum Artikel in NABS.', 'Writes drawings (PDF), a picture, STEP, GLB and flat patterns (DXF) into a folder beside the design. Drawings and picture go to the article in NABS.'],
   store: ['Dokumente ablegen', 'Store documents'], file: ['Datei', 'File'], article: ['Artikel', 'Article'],
   new: ['neu', 'new'], new_version: ['neue Version', 'new version'], unchangedFile: ['unverändert', 'unchanged'], local: ['nur auf diesem Rechner', 'on this computer only'],
   noneFound: ['Kein Artikel gefunden.', 'No article found.'], gone: ['Der Connector läuft nicht mehr. Im Terminal neu starten.', 'The connector is not running any more. Start it again in the terminal.'],
@@ -161,6 +161,7 @@ function el(tag, props = {}, ...inner) {
   return node;
 }
 const amount = (value) => String(value).replace('.', language === 'de' ? ',' : '.');
+const quoted = (text) => (language === 'de' ? `„${text}“` : `“${text}”`);
 const unit = (code) => ({ EA: language === 'de' ? 'St.' : 'pcs', M: 'm' })[code] ?? code;
 const money = (value) => `${amount(value.amount)} ${value.currency}`;
 
@@ -274,7 +275,7 @@ function result() {
   else if (nothing) card.append(el('p', { class: 'good' }, t('nothing')));
   else card.append(el('p', {}, `${report.articles.created.length} ${t('newArticles')} · ${count('created').length} ${t('newDrafts')} · ${count('unchanged').length} ${t('same')}`));
   if (report.conflicts.length) card.append(el('ul', { class: 'notes', style: 'margin-bottom:12px' }, ...report.conflicts.map((conflict) =>
-    el('li', {}, el('span', { class: 'warn' }, '!'), `${conflict.sku}: ${t('keeps')} „${conflict.stored ?? '–'}“, ${t('inCad')} „${conflict.imported ?? '–'}“`))));
+    el('li', {}, el('span', { class: 'warn' }, '!'), `${conflict.sku}: ${t('keeps')} ${quoted(conflict.stored ?? '–')}, ${t('inCad')} ${quoted(conflict.imported ?? '–')}`))));
   if (!conflicts.length && !nothing) {
     // One key for this preview: pressing again after a lost answer imports nothing twice.
     const key = `solidcraft-${crypto.randomUUID()}`;
@@ -367,7 +368,7 @@ const alertOf = (dialog, text) => (dialog.querySelector('[role=alert]').textCont
 function startAssign(item) {
   assigning = item;
   const form = $('assign').querySelector('form');
-  $('assignTitle').textContent = `${t('assignTo')} „${item.component === 'root' ? $('design').value : item.component}“`;
+  $('assignTitle').textContent = `${t('assignTo')} ${quoted(item.component === 'root' ? $('design').value : item.component)}`;
   form.text.value = item.name; form.sku.value = item.sku ?? ''; form.name.value = item.name;
   form.querySelector('details').open = false;
   alertOf($('assign'), ''); $('found').replaceChildren();

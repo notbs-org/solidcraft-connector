@@ -87,7 +87,7 @@ enum Task {
         #[arg(long, value_name = "NAME=VALUE", value_parser = parameter)]
         then_param: Vec<(String, String)>,
     },
-    /// Write drawings, a picture, STEP and GLB, and keep drawings and picture in NABS.
+    /// Write drawings, a picture, STEP, GLB and DXF, and keep drawings and picture in NABS.
     Documents {
         #[command(flatten)]
         design: Design,

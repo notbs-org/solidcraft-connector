@@ -81,4 +81,5 @@ Wishes, not conditions:
 - Network access for plugins with a permission the user grants, or a way to talk to a local program. That is
   what a panel inside SolidCraft waits for.
 - `components` and `properties` also in nested rows of `assembly.bom`. The connector asks for them part by part today.
+- Which bodies are sheet metal, for example in `model.body_features`. The connector goes by the feature name `Flange` today.
 - Free properties, such as a drawing number, for the design itself and not only for its components.
