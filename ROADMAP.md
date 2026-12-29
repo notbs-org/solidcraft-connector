@@ -1,11 +1,7 @@
 # Roadmap
 
 Works today: reading an assembly, importing its bill of materials, assigning articles, comparing, costs and
-stock, documents, a window in the browser and the command line.
-
-## Next
-
-- **Ready-made programs** for Windows, macOS and Linux, so nobody has to install Rust.
+stock, documents, a window in the browser and the command line, as a ready-made program for Windows, macOS and Linux.
 
 ## Later
 

@@ -14,13 +14,31 @@ nothing in it needs AI.
 
 ## Install
 
-You need `solidcraft-cli`, the command line program of SolidCraft 0.76 or newer
-([download](https://github.com/tangency-labs/solidcraft/releases)),
-a NABS 2026.12.29.3 or newer with manufacturing switched on, and [Rust](https://rustup.rs) to build the connector:
+You need NABS 2026.12.29.3 or newer with manufacturing switched on, and `solidcraft-cli`, the command line program of
+SolidCraft 0.76 or newer ([download](https://github.com/tangency-labs/solidcraft/releases)).
+
+Then fetch the connector in a terminal. Linux (x86-64):
 
 ```sh
-cargo install --locked --git https://github.com/notbs-org/solidcraft-connector
+curl -fL https://github.com/notbs-org/solidcraft-connector/releases/latest/download/solidcraft-connector-linux-x86_64.tar.gz | tar -xz
 ```
+
+macOS:
+
+```sh
+curl -fL https://github.com/notbs-org/solidcraft-connector/releases/latest/download/solidcraft-connector-macos.tar.gz | tar -xz
+```
+
+Windows:
+
+```powershell
+curl.exe -fLO https://github.com/notbs-org/solidcraft-connector/releases/latest/download/solidcraft-connector-windows-x86_64.zip
+tar -xf solidcraft-connector-windows-x86_64.zip
+```
+
+The program is alone in the new folder and needs no installation; put it on your `PATH`. It is not signed: fetched with a
+browser instead, macOS and Windows warn before the first start. With [Rust](https://rustup.rs) you can also build it:
+`cargo install --locked --git https://github.com/notbs-org/solidcraft-connector`.
 
 ## Connect
 
