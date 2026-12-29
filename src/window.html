@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SolidCraft → NABS</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--bg:#f4f6f8;--surface:#fff;--nav:#f8fafc;--ink:#182230;--muted:#526379;--edge:#dde3ea;--edge-strong:#778699;--accent:#216f76;--accent-hover:#1c6268;--on-accent:#fff;--accent-soft:#e6f1f1;--success:#286547;--warning:#835514;--error:#9e3b43}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#11151b;--surface:#1a2029;--nav:#151b23;--ink:#e7ebf0;--muted:#a4b2c4;--edge:#303945;--edge-strong:#728199;--accent:#62b5ba;--accent-hover:#83c8cc;--on-accent:#11151b;--accent-soft:#203239;--success:#83c49f;--warning:#dfb360;--error:#f2a4aa}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif}
+header{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:12px;align-items:end;padding:12px 24px;background:var(--surface);border-bottom:1px solid var(--edge)}
+main{max-width:1180px;margin:0 auto;padding:24px}
+h1{font-size:18px;line-height:1.3;margin:0}
+h2{font-size:15px;margin:0 0 8px}
+p{margin:0 0 12px}
+label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+input,select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--edge-strong);border-radius:8px;padding:0 10px;height:36px;min-width:0;max-width:100%}
+button{font:inherit;font-weight:600;height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--edge-strong);background:var(--surface);color:var(--ink);cursor:pointer}
+button:hover{background:var(--accent-soft)}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+button.main:hover{background:var(--accent-hover)}
+button.small{height:28px;padding:0 10px;font-weight:500}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.spring{flex:1}
+.quiet{color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.card{background:var(--surface);border:1px solid var(--edge);border-radius:12px;padding:16px;margin-bottom:16px}
+.wide{overflow-x:auto}
+[role=tablist]{display:flex;gap:4px;margin:0 0 16px;border-bottom:1px solid var(--edge);overflow-x:auto}
+[role=tab]{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted)}
+[role=tab][aria-selected=true]{color:var(--ink);border-color:var(--accent)}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:500;color:var(--muted);text-align:left}
+th,td{padding:7px 12px 7px 0;border-bottom:1px solid var(--edge);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.number{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px;white-space:nowrap}
+.good{color:var(--success)}.warn{color:var(--warning)}.bad{color:var(--error)}
+ul.notes{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+ul.notes li{display:grid;grid-template-columns:20px 1fr}
+.sum{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+dialog{width:min(620px,calc(100vw - 32px));border:1px solid var(--edge);border-radius:14px;background:var(--surface);color:var(--ink);padding:20px}
+dialog::backdrop{background:rgb(16 24 40/45%)}
+dialog form{display:grid;gap:14px}
+#state{min-height:21px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1 data-t="title"></h1><div id="company" class="quiet"></div></div>
+  <span class="spring"></span>
+  <button id="settings" type="button" data-t="connection"></button>
+  <label><span data-t="language"></span><select id="language"><option value="de">Deutsch</option><option value="en">English</option></select></label>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <label><span data-t="design"></span><select id="design"></select></label>
+      <label id="configurationField" hidden><span data-t="configuration"></span><select id="configuration"></select></label>
+      <button id="load" type="button" data-t="reload"></button>
+    </div>
+  </section>
+  <p id="state" role="status" aria-live="polite"></p>
+  <div id="work" hidden>
+    <div role="tablist">
+      <button role="tab" id="tab-bom" aria-controls="bom" type="button" data-t="bom"></button>
+      <button role="tab" id="tab-compare" aria-controls="compare" type="button" data-t="compare"></button>
+      <button role="tab" id="tab-costs" aria-controls="costs" type="button" data-t="costs"></button>
+      <button role="tab" id="tab-documents" aria-controls="documents" type="button" data-t="documents"></button>
+    </div>
+    <section role="tabpanel" id="bom" aria-labelledby="tab-bom"></section>
+    <section role="tabpanel" id="compare" aria-labelledby="tab-compare" hidden></section>
+    <section role="tabpanel" id="costs" aria-labelledby="tab-costs" hidden></section>
+    <section role="tabpanel" id="documents" aria-labelledby="tab-documents" hidden></section>
+  </div>
+</main>
+
+<dialog id="connect" aria-labelledby="connectTitle"><form method="dialog">
+  <h2 id="connectTitle" data-t="connection"></h2>
+  <p class="quiet" data-t="connectHint"></p>
+  <label><span data-t="url"></span><input name="url" type="url" required placeholder="https://erp.example.com"></label>
+  <label><span>Client ID</span><input name="client_id" required autocomplete="off"></label>
+  <label><span>Client secret</span><input name="client_secret" type="password" autocomplete="off"></label>
+  <label><span data-t="caFile"></span><input name="ca_file" autocomplete="off"></label>
+  <p class="bad" role="alert"></p>
+  <div class="row"><button class="main" data-t="connect"></button><button type="button" data-close data-t="cancel"></button></div>
+</form></dialog>
+
+<dialog id="assign" aria-labelledby="assignTitle"><form method="dialog">
+  <h2 id="assignTitle"></h2>
+  <p class="quiet" data-t="assignHint"></p>
+  <div class="row"><label style="flex:1"><span data-t="searchArticle"></span><input name="text" autocomplete="off"></label><button data-t="search"></button></div>
+  <div id="found" class="wide"></div>
+  <details><summary data-t="newArticle"></summary>
+    <div class="row" style="margin-top:12px">
+      <label><span data-t="number"></span><input name="sku" maxlength="32" autocomplete="off"></label>
+      <label style="flex:1"><span data-t="name"></span><input name="name" maxlength="120" autocomplete="off"></label>
+      <button type="button" id="create" data-t="createAssign"></button>
+    </div></details>
+  <p class="bad" role="alert"></p>
+  <div class="row"><button type="button" data-close data-t="cancel"></button></div>
+</form></dialog>
+
+<script>
+'use strict';
+const words = {
+  title: ['SolidCraft → NABS', 'SolidCraft → NABS'],
+  connection: ['Verbindung', 'Connection'], language: ['Sprache', 'Language'],
+  design: ['Konstruktion', 'Design'], configuration: ['Konfiguration', 'Configuration'],
+  asSaved: ['wie gespeichert', 'as saved'], reload: ['Neu laden', 'Load again'],
+  bom: ['Stückliste', 'Bill of materials'], compare: ['Abgleich', 'Compare'], costs: ['Kosten & Bestand', 'Costs & stock'], documents: ['Dokumente', 'Documents'],
+  connectHint: ['Den API-Zugang legt ein Administrator in NABS unter Administration → API-Zugänge an.', 'An administrator creates the API access in NABS under Administration → API accesses.'],
+  url: ['Adresse von NABS', 'Address of NABS'], caFile: ['Zertifikatsdatei (nur bei eigenem Zertifikat)', 'Certificate file (only for a certificate of your own)'],
+  connect: ['Verbinden', 'Connect'], cancel: ['Schließen', 'Close'],
+  assignHint: ['Die Artikelnummer wird als Teilenummer in die SolidCraft-Datei geschrieben. Die Datei vorher in SolidCraft speichern und schließen.', 'The article number is written into the SolidCraft file as the part number. Save and close the file in SolidCraft first.'],
+  searchArticle: ['Artikel suchen', 'Find an article'], search: ['Suchen', 'Search'], newArticle: ['Neuen Artikel anlegen', 'Create a new article'],
+  number: ['Artikelnummer', 'Article number'], name: ['Bezeichnung', 'Name'], createAssign: ['Anlegen und zuordnen', 'Create and assign'],
+  assign: ['Zuordnen', 'Assign'], assignTo: ['Artikel für', 'Article for'],
+  working: ['SolidCraft liest die Konstruktion …', 'SolidCraft reads the design …'], asking: ['NABS wird gefragt …', 'Asking NABS …'], importing: ['Wird übernommen …', 'Importing …'], exporting: ['Dateien werden geschrieben und abgelegt …', 'Writing and storing the files …'],
+  none: ['In diesem Ordner liegt keine SolidCraft-Datei (.sc):', 'There is no SolidCraft file (.sc) in this folder:'],
+  quantity: ['Menge', 'Quantity'], details: ['Revision · Zeichnung · Material · Oberfläche', 'Revision · drawing · material · finish'], inNabs: ['In NABS', 'In NABS'],
+  exists: ['vorhanden', 'exists'], isNew: ['wird angelegt', 'will be created'], noNumber: ['fehlt', 'missing'],
+  open: ['Vor dem Übernehmen klären', 'To settle before importing'], hints: ['Hinweise', 'Notes'],
+  result: ['Was beim Übernehmen passiert', 'What an import does'],
+  newArticles: ['neue Artikel', 'new articles'], newDrafts: ['neue Entwürfe', 'new drafts'], same: ['unverändert', 'unchanged'],
+  nothing: ['NABS ist auf demselben Stand. Es gibt nichts zu übernehmen.', 'NABS is up to date. There is nothing to import.'],
+  blocked: ['Jemand bearbeitet in NABS einen Entwurf dieser Stückliste. Dort zuerst freigeben oder verwerfen:', 'Somebody edits a draft of this bill of materials in NABS. Release or discard it there first:'],
+  keeps: ['bleibt in NABS', 'stays in NABS'], inCad: ['im CAD', 'in the design'],
+  import: ['Als Entwurf übernehmen', 'Import as a draft'], importHint: ['Freigeben kann den Entwurf nur eine Person in NABS.', 'Only a person can release the draft, in NABS.'],
+  imported: ['Übernommen.', 'Imported.'], release: ['In NABS ansehen und freigeben', 'Look at it and release it in NABS'],
+  notConnected: ['Mit NABS verbinden, um den Stand dort zu sehen.', 'Connect to NABS to see what it holds.'],
+  notThere: ['noch nicht in NABS', 'not in NABS yet'], equal: ['gleich wie', 'same as'], differs: ['anders als', 'differs from'], cadRevision: ['CAD-Revision', 'CAD revision'], draft: ['Entwurf', 'draft'],
+  before: ['Vorher', 'Before'], after: ['Nachher', 'After'], change: ['Was wäre, wenn …', 'What if …'], parameter: ['Parameter', 'Parameter'], value: ['Neuer Wert', 'New value'], unchanged: ['nicht ändern', 'leave as is'],
+  work: ['Berechnen', 'Calculate'], material: ['Material je Stück', 'Material for one piece'], difference: ['Unterschied', 'Difference'], delivery: ['Längste Lieferzeit fehlender Teile', 'Longest delivery time of missing parts'], days: ['Tage', 'days'],
+  incomplete: ['unvollständig', 'incomplete'], noPrice: ['kein Preis', 'no price'], missingPrices: ['Preise fehlen', 'Prices are missing'], withheld: ['Der API-Zugang darf keine Einkaufspreise sehen.', 'The API access may not see purchase prices.'], inWork: ['Nicht berechenbar, solange jemand den Entwurf in NABS bearbeitet.', 'Cannot be worked out while somebody edits the draft in NABS.'],
+  noLabour: ['Ohne Fertigung: Arbeitszeit kalkuliert NABS erst im Angebot.', 'Without manufacturing: NABS calculates labour in the quotation.'],
+  price: ['Einkaufspreis', 'Purchase price'], supplier: ['Lieferant', 'Supplier'], time: ['Lieferzeit', 'Delivery'], available: ['Verfügbar', 'Available'], reserved: ['Reserviert', 'Reserved'], ordered: ['Bestellt', 'On order'], unknownStock: ['Bestand nicht abrufbar', 'stock cannot be read'],
+  documentsHint: ['Schreibt Zeichnungen (PDF), ein Bild, STEP und GLB in einen Ordner neben der Konstruktion. Zeichnungen und Bild kommen zum Artikel in NABS.', 'Writes drawings (PDF), a picture, STEP and GLB into a folder beside the design. Drawings and picture go to the article in NABS.'],
+  store: ['Dokumente ablegen', 'Store documents'], file: ['Datei', 'File'], article: ['Artikel', 'Article'],
+  new: ['neu', 'new'], new_version: ['neue Version', 'new version'], unchangedFile: ['unverändert', 'unchanged'], local: ['nur auf diesem Rechner', 'on this computer only'],
+  noneFound: ['Kein Artikel gefunden.', 'No article found.'], gone: ['Der Connector läuft nicht mehr. Im Terminal neu starten.', 'The connector is not running any more. Start it again in the terminal.'],
+  assigned: ['Zugeordnet.', 'Assigned.'],
+};
+const $ = (id) => document.getElementById(id);
+const token = location.hash.slice(1);
+let language = 'en', start = {}, choices = {}, bom = null, assigning = null, turn = 0;
+const t = (key) => words[key][language === 'de' ? 0 : 1];
+
+function el(tag, props = {}, ...inner) {
+  const { class: name, ...rest } = props;
+  const node = Object.assign(document.createElement(tag), rest);
+  if (name) node.className = name;
+  node.append(...inner.filter((part) => part !== null && part !== undefined));
+  return node;
+}
+const amount = (value) => String(value).replace('.', language === 'de' ? ',' : '.');
+const money = (value) => `${amount(value.amount)} ${value.currency}`;
+
+async function call(path, body = {}) {
+  let response;
+  try {
+    response = await fetch(`/api/${path}`, { method: 'POST', headers: { 'X-Connector-Token': token }, body: JSON.stringify(body) });
+  } catch { throw new Error(t('gone')); }
+  const answer = await response.json().catch(() => ({ error: t('gone') }));
+  if (!response.ok) throw new Error(answer.error);
+  return answer;
+}
+function say(text, kind = 'quiet') { $('state').textContent = text; $('state').className = kind; }
+async function busy(text, buttons, work) {
+  say(text); buttons.forEach((button) => (button.disabled = true));
+  try { await work(); } catch (error) { say(error.message, 'bad'); }
+  finally { buttons.forEach((button) => (button.disabled = false)); }
+}
+function table(heads, rows) {
+  return el('div', { class: 'wide' }, el('table', {},
+    el('thead', {}, el('tr', {}, ...heads.map((head) => el('th', { scope: 'col' }, head)))),
+    el('tbody', {}, ...rows.map((cells) => el('tr', {}, ...cells.map((cell) => cell instanceof HTMLTableCellElement ? cell : el('td', {}, cell ?? '')))))));
+}
+const cell = (name, ...inner) => el('td', { class: name }, ...inner);
+
+function translate() {
+  document.documentElement.lang = language;
+  document.querySelectorAll('[data-t]').forEach((node) => (node.textContent = t(node.dataset.t)));
+  $('language').value = language;
+  $('company').textContent = start.company ? start.company.name ?? start.url : t('notConnected');
+}
+const state = () => ({ design: $('design').value, configuration: $('configuration').value || null, parameters: [] });
+
+async function begin(chosen) {
+  start = await call('start', chosen ? { language: chosen } : {});
+  language = start.language;
+  translate();
+  const kept = $('design').value;
+  $('design').replaceChildren(...start.designs.map((name) => el('option', { value: name }, name)));
+  if (start.designs.includes(kept)) $('design').value = kept;
+  if (!start.designs.length) { say(`${t('none')} ${start.folder}`, 'warn'); return; }
+  if (start.error) { say(start.error, 'bad'); return; }
+  await open();
+}
+async function open() {
+  await busy(t('working'), [$('load')], async () => {
+    const kept = $('configuration').value;
+    choices = await call('design', { design: $('design').value });
+    $('configuration').replaceChildren(el('option', { value: '' }, t('asSaved')), ...choices.configurations.map((name) => el('option', { value: name }, name)));
+    if (choices.configurations.includes(kept)) $('configuration').value = kept;
+    $('configurationField').hidden = !choices.configurations.length;
+    await read();
+  });
+}
+async function read() {
+  const mine = ++turn;
+  $('work').hidden = true;
+  say(t('working'));
+  const answer = await call('bom', state());
+  if (mine !== turn) return;
+  bom = answer;
+  say('');
+  showBom(); showCosts(null); showDocuments(null);
+  $('compare').replaceChildren();
+  $('work').hidden = false;
+  show('bom');
+}
+function show(name) {
+  for (const id of ['bom', 'compare', 'costs', 'documents']) {
+    $(id).hidden = id !== name;
+    $(`tab-${id}`).setAttribute('aria-selected', String(id === name));
+    $(`tab-${id}`).tabIndex = id === name ? 0 : -1;
+  }
+  if (name === 'compare' && !$('compare').childElementCount) busy(t('asking'), [], showCompare);
+}
+
+function showBom() {
+  const created = new Set(bom.report?.articles.created.map((article) => article.sku));
+  const rows = [];
+  const walk = (item, depth) => {
+    const known = !item.sku ? el('span', { class: 'bad' }, t('noNumber'))
+      : !bom.report ? el('span', { class: 'quiet' }, '–')
+      : created.has(item.sku) ? el('span', { class: 'warn' }, t('isNew')) : el('span', { class: 'good' }, t('exists'));
+    const first = cell('code', item.sku ?? '–');
+    first.style.paddingLeft = `${depth * 20}px`;
+    rows.push([first, item.name, cell('number', `${amount(item.quantity)} ${item.unit}`),
+      cell('quiet', [item.revision, item.drawing_number, item.material, item.finish].filter(Boolean).join(' · ')), known,
+      start.company ? el('button', { type: 'button', class: 'small', onclick: () => startAssign(item) }, t('assign')) : '']);
+    item.items.forEach((inner) => walk(inner, depth + 1));
+  };
+  walk(bom.top, 0);
+  const notes = (title, list, mark, kind) => list.length ? el('div', { class: 'card' }, el('h2', {}, title),
+    el('ul', { class: 'notes' }, ...list.map((text) => el('li', {}, el('span', { class: kind }, mark), text)))) : null;
+  const parts = [
+    notes(t('open'), bom.issues.filter((issue) => issue.blocks).map((issue) => issue.text), '✗', 'bad'),
+    result(),
+    el('div', { class: 'card' }, table([t('number'), t('name'), t('quantity'), t('details'), t('inNabs'), ''], rows)),
+    notes(t('hints'), bom.issues.filter((issue) => !issue.blocks).map((issue) => issue.text), '·', 'quiet'),
+  ];
+  $('bom').replaceChildren(...parts.filter(Boolean));
+}
+function result() {
+  const report = bom.report;
+  if (!report) return null;
+  const count = (outcome) => report.revisions.filter((revision) => revision.outcome === outcome);
+  const conflicts = count('conflict');
+  const nothing = !report.articles.created.length && !count('created').length;
+  const card = el('div', { class: 'card' }, el('h2', {}, t('result')));
+  if (conflicts.length) card.append(el('p', { class: 'bad' }, `${t('blocked')} ${conflicts.map((revision) => revision.sku).join(', ')}`));
+  else if (nothing) card.append(el('p', { class: 'good' }, t('nothing')));
+  else card.append(el('p', {}, `${report.articles.created.length} ${t('newArticles')} · ${count('created').length} ${t('newDrafts')} · ${count('unchanged').length} ${t('same')}`));
+  if (report.conflicts.length) card.append(el('ul', { class: 'notes', style: 'margin-bottom:12px' }, ...report.conflicts.map((conflict) =>
+    el('li', {}, el('span', { class: 'warn' }, '!'), `${conflict.sku}: ${t('keeps')} „${conflict.stored ?? '–'}“, ${t('inCad')} „${conflict.imported ?? '–'}“`))));
+  if (!conflicts.length && !nothing) {
+    // One key for this preview: pressing again after a lost answer imports nothing twice.
+    const key = `solidcraft-${crypto.randomUUID()}`;
+    const button = el('button', { type: 'button', class: 'main' }, t('import'));
+    button.onclick = () => busy(t('importing'), [button], async () => {
+      const done = await call('import', { ...state(), digest: bom.digest, key });
+      await read();
+      $('state').replaceChildren(`${t('imported')} `, el('a', { href: done.link, target: '_blank', rel: 'noreferrer' }, t('release')));
+      $('state').className = 'good';
+    });
+    card.append(el('div', { class: 'row' }, button, el('span', { class: 'quiet' }, t('importHint'))));
+  }
+  return card;
+}
+async function showCompare() {
+  const list = await call('compare', state());
+  say('');
+  $('compare').replaceChildren(...list.map((assembly) => {
+    const against = assembly.against;
+    const name = against && (against.status === 'draft' ? t('draft') : against.revision);
+    const same = against && !assembly.changes.length;
+    const card = el('div', { class: 'card' }, el('h2', {}, el('span', { class: 'code' }, assembly.sku), ` ${assembly.name}`),
+      el('p', { class: !against ? 'warn' : same ? 'good' : 'warn' }, !against ? t('notThere') : `${t(same ? 'equal' : 'differs')} ${name}`));
+    if (against?.cad_revision && against.cad_revision !== assembly.cad_revision)
+      card.append(el('p', {}, `${t('cadRevision')}: ${against.cad_revision} → ${assembly.cad_revision ?? '–'}`));
+    if (assembly.changes.length) card.append(table([t('number'), t('name'), 'NABS', 'SolidCraft'], assembly.changes.map((change) =>
+      [cell('code', change.sku), change.name, cell('number', change.nabs === null ? '–' : amount(change.nabs)), cell('number', change.cad === null ? '–' : amount(change.cad))])));
+    return card;
+  }));
+}
+
+function showCosts(answer) {
+  const then = { configuration: null, parameters: [] };
+  const configuration = el('select', {}, el('option', { value: '' }, t('unchanged')), ...choices.configurations.map((name) => el('option', { value: name }, name)));
+  const parameter = el('select', {}, el('option', { value: '' }, t('unchanged')), ...choices.parameters.map(([name, now]) => el('option', { value: name }, `${name} = ${now}`)));
+  const value = el('input', { placeholder: '3000 mm' });
+  const button = el('button', { type: 'button', class: 'main' }, t('work'));
+  if (answer?.asked) { configuration.value = answer.asked.configuration ?? ''; parameter.value = answer.asked.parameters[0]?.[0] ?? ''; value.value = answer.asked.parameters[0]?.[1] ?? ''; }
+  button.onclick = () => busy(t('asking'), [button], async () => {
+    const base = state();
+    then.configuration = configuration.value || base.configuration;
+    then.parameters = parameter.value && value.value.trim() ? [[parameter.value, value.value.trim()]] : [];
+    const changed = configuration.value || then.parameters.length;
+    const result = await call('costs', { ...base, then: changed ? then : null });
+    say('');
+    showCosts({ ...result, asked: then });
+  });
+  const field = (name, node) => el('label', {}, el('span', {}, t(name)), node);
+  const parts = [el('div', { class: 'card' }, el('h2', {}, t('change')), el('div', { class: 'row' },
+    choices.configurations.length ? field('configuration', configuration) : null,
+    choices.parameters.length ? field('parameter', parameter) : null,
+    choices.parameters.length ? field('value', value) : null, button))];
+  if (answer) {
+    const { before, after, difference, shifts } = answer;
+    const figure = (title, text, kind = '') => el('div', {}, el('div', { class: 'quiet' }, title), el('div', { class: `sum ${kind}` }, text));
+    const total = (costs) => costs.total ? money(costs.total) : t('incomplete');
+    const figures = [];
+    if (before) figures.push(figure(`${t('material')} · ${t('before')}`, total(before), before.total ? '' : 'warn'));
+    figures.push(figure(before ? `${t('material')} · ${t('after')}` : t('material'), total(after), after.total ? '' : 'warn'));
+    if (difference) figures.push(figure(t('difference'), `${difference.amount.startsWith('-') ? '' : '+'}${money(difference)}`));
+    if (after.longest_delivery_days !== null) figures.push(figure(t('delivery'), `${after.longest_delivery_days} ${t('days')}`));
+    const why = after.withheld ? t('withheld') : after.draft_in_work ? t('inWork') : after.without_price.length ? `${t('missingPrices')}: ${after.without_price.join(', ')}` : null;
+    parts.push(el('div', { class: 'card' }, el('div', { class: 'figures' }, ...figures),
+      why ? el('p', { class: 'warn', style: 'margin:12px 0 0' }, why) : null, el('p', { class: 'quiet', style: 'margin:12px 0 0' }, t('noLabour'))));
+    if (shifts?.length) parts.push(el('div', { class: 'card' }, table([t('number'), t('name'), t('before'), t('after')], shifts.map((shift) =>
+      [cell('code', shift.sku), shift.name, cell('number', `${amount(shift.before)} ${shift.unit}`), cell('number', `${amount(shift.after)} ${shift.unit}`)]))));
+    parts.push(el('div', { class: 'card' }, table([t('number'), t('name'), t('quantity'), t('price'), t('supplier'), t('time'), t('available'), t('reserved'), t('ordered')], after.lines.map((line) => [
+      cell('code', line.sku), line.name, cell('number', `${amount(line.quantity)} ${line.unit}`),
+      line.price ? cell('number', amount(line.price)) : cell('warn', t('noPrice')), line.supplier ?? '–',
+      line.delivery_days === null ? '–' : `${line.delivery_days} ${t('days')}`,
+      cell(`number ${line.short ? 'bad' : ''}`, after.stock_unknown ? '?' : amount(line.stock?.available ?? 0)),
+      cell('number', line.stock ? amount(line.stock.reserved) : '–'),
+      cell('number', line.stock ? amount(line.stock.on_order) + (line.stock.expected ? ` (${line.stock.expected})` : '') : '–')])),
+      after.stock_unknown ? el('p', { class: 'warn' }, t('unknownStock')) : null));
+  }
+  $('costs').replaceChildren(...parts);
+}
+
+function showDocuments(list) {
+  const button = el('button', { type: 'button', class: 'main' }, t('store'));
+  button.onclick = () => busy(t('exporting'), [button], async () => { showDocuments(await call('documents', state())); say(''); });
+  const parts = [el('div', { class: 'card' }, el('p', { class: 'quiet' }, t('documentsHint')), button)];
+  const kept = (value) => value === null ? t('local') : t(value === 'unchanged' ? 'unchangedFile' : value);
+  if (list) parts.push(el('div', { class: 'card' }, table([t('file'), t('article'), 'NABS'], list.map(({ file, nabs }) =>
+    [file.path.split(/[\\/]/).pop(), cell('code', file.sku ?? '–'), el('span', { class: nabs ? 'good' : 'quiet' }, kept(nabs))]))));
+  $('documents').replaceChildren(...parts);
+}
+
+const alertOf = (dialog, text) => (dialog.querySelector('[role=alert]').textContent = text);
+function startAssign(item) {
+  assigning = item;
+  const form = $('assign').querySelector('form');
+  $('assignTitle').textContent = `${t('assignTo')} „${item.component === 'root' ? $('design').value : item.component}“`;
+  form.text.value = item.name; form.sku.value = item.sku ?? ''; form.name.value = item.name;
+  form.querySelector('details').open = false;
+  alertOf($('assign'), ''); $('found').replaceChildren();
+  $('assign').showModal();
+  find();
+}
+async function find() {
+  const form = $('assign').querySelector('form');
+  alertOf($('assign'), '');
+  if (!form.text.value.trim()) return;
+  try {
+    const found = await call('search', { text: form.text.value });
+    $('found').replaceChildren(found.length ? table([t('number'), t('name'), ''], found.map((article) => [cell('code', article.sku), article.name,
+      el('button', { type: 'button', class: 'small', onclick: () => assign(article.sku, '') }, t('assign'))])) : el('p', { class: 'quiet' }, t('noneFound')));
+  } catch (error) { alertOf($('assign'), error.message); }
+}
+async function assign(sku, name) {
+  const buttons = [...$('assign').querySelectorAll('button')];
+  buttons.forEach((button) => (button.disabled = true));
+  try {
+    await call('assign', { design: $('design').value, component: assigning.component, sku, name });
+    $('assign').close();
+    await busy(t('working'), [], async () => { await read(); say(t('assigned'), 'good'); });
+  } catch (error) { alertOf($('assign'), error.message); }
+  finally { buttons.forEach((button) => (button.disabled = false)); }
+}
+
+$('assign').querySelector('form').onsubmit = (event) => { event.preventDefault(); find(); };
+$('create').onclick = () => { const form = $('assign').querySelector('form'); if (form.sku.value.trim() && form.name.value.trim()) assign(form.sku.value.trim(), form.name.value.trim()); };
+document.querySelectorAll('[data-close]').forEach((button) => (button.onclick = () => button.closest('dialog').close()));
+$('settings').onclick = () => { const form = $('connect').querySelector('form'); form.url.value = start.url ?? ''; form.client_id.value = start.client_id ?? ''; form.client_secret.value = ''; alertOf($('connect'), ''); $('connect').showModal(); };
+$('connect').querySelector('form').onsubmit = async (event) => {
+  event.preventDefault();
+  const form = event.target, button = form.querySelector('.main');
+  button.disabled = true; alertOf($('connect'), '');
+  try { await call('connect', Object.fromEntries(new FormData(form))); $('connect').close(); await begin(); }
+  catch (error) { alertOf($('connect'), error.message); }
+  finally { button.disabled = false; }
+};
+$('language').onchange = () => begin($('language').value).catch((error) => say(error.message, 'bad'));
+$('design').onchange = () => { $('configuration').value = ''; open(); };
+$('configuration').onchange = () => busy(t('working'), [], read);
+$('load').onclick = () => begin().catch((error) => say(error.message, 'bad'));
+const tabs = [...document.querySelectorAll('[role=tab]')];
+tabs.forEach((tab, at) => {
+  tab.onclick = () => show(tab.getAttribute('aria-controls'));
+  tab.onkeydown = (event) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    const next = tabs[(at + step + tabs.length) % tabs.length];
+    next.focus(); next.click();
+  };
+});
+translate();
+begin().catch((error) => say(error.message, 'bad'));
+</script>
+</body>
+</html>
