@@ -75,6 +75,10 @@ asks once before it adds the panel *NABS* to SolidCraft, and keeps it up to date
 - **Attributes** shows those of the article you picked, SolidCraft beside NABS: ✓ same, ≠ different, ✗ not allowed.
   Double-click one to edit it. *Send to NABS* and *Take from NABS* bring all attributes of the article across.
 
+[![The same article in SolidCraft and in NABS, with one attribute that differs](docs/live.png)](docs/live.mp4)
+
+*[Video, 76 seconds](docs/live.mp4): a price changes, and attributes go both ways. The screens are in German.*
+
 In SolidCraft the attributes are free properties of the component, saved with the design. Nothing crosses by itself.
 
 ![Attributes of an article on both sides](docs/attributes.png)
