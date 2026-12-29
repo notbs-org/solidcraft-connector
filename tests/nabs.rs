@@ -1,5 +1,5 @@
 //! The calls to NABS against a mock on this computer: signing in, interruptions, refusals. What
-//! NABS itself does with an import is shown by `tests/real.sh`.
+//! NABS itself does with an import is shown by `tests/real.py`.
 use serde_json::{Value, json};
 use solidcraft_connector::{
     cad::{Amount, Assembly, Part},

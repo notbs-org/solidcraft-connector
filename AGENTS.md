@@ -23,7 +23,7 @@ Brings SolidCraft assemblies into [Not Another Business System](https://github.c
 cargo fmt --all -- --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
-sh tests/real.sh   # needs SolidCraft and a NABS test instance, see the file
+python3 tests/real.py   # needs SolidCraft and a NABS test instance, see the file
 ```
 
 CI runs the first three. Say in the pull request whether you ran the last one. User-visible changes

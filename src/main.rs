@@ -7,7 +7,7 @@ use solidcraft_connector::{
     config::Config,
     costs::{Costs, costs, impact},
     documents::{Kept, Kind, export, export_folder, upload},
-    mapping::{Item, Plan},
+    mapping::{Issue, Item, Plan},
     nabs::Nabs,
     solidcraft::{SolidCraft, State},
     sync::{Outcome, Report, compare, create_article, import, preview, where_used},
@@ -225,7 +225,12 @@ impl Run {
     fn issues(&self, plan: &Plan) -> bool {
         let blocked = plan.blocked();
         // What only informs is not said again beside what has to be settled.
-        for issue in plan.issues.iter().filter(|i| i.blocks() || !blocked) {
+        // How numbers are written is worth a line only where the design is the subject.
+        for issue in plan
+            .issues
+            .iter()
+            .filter(|i| i.blocks() || !blocked && !matches!(i, Issue::Rewritten { .. }))
+        {
             let mark = if issue.blocks() { "✗" } else { "·" };
             eprintln!("{mark} {}", issue.text(self.language));
         }

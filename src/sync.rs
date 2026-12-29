@@ -8,7 +8,7 @@ use crate::{
 use nabs_values::{Decimal, Money};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ureq::http::Method;
 
 /// What an import did or, as a preview, would do.
@@ -138,10 +138,19 @@ pub fn preview(nabs: &Nabs, plan: &Plan) -> Result<Report, NabsError> {
     Ok(tidy(report))
 }
 
-/// Bought parts often have nothing but their number for a name. That NABS knows a better one is
-/// no conflict.
+/// Leaves out what is no conflict or said already: bought parts often have nothing but their number
+/// for a name, and a draft in work shows as the outcome of its revision.
 fn tidy(mut report: Report) -> Report {
+    let in_work: BTreeSet<String> = report
+        .revisions
+        .iter()
+        .filter(|r| r.outcome == Outcome::Conflict)
+        .map(|r| r.sku.clone())
+        .collect();
     report.conflicts.retain(|conflict| {
+        if conflict.field == "structure" {
+            return !in_work.contains(&conflict.sku);
+        }
         conflict.field != "name"
             || conflict.imported.as_deref().map(article_number).as_deref()
                 != Some(conflict.sku.as_str())

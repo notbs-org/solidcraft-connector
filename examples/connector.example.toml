@@ -1,0 +1,13 @@
+# `solidcraft-connector connect` writes this file. It goes to
+#   Linux    ~/.config/solidcraft-connector/connector.toml
+#   macOS    ~/Library/Application Support/solidcraft-connector/connector.toml
+#   Windows  %APPDATA%\solidcraft-connector\connector.toml
+url = "https://erp.example.com"
+client_id = "api-000000000000"
+# Better not here but in the environment variable NABS_CLIENT_SECRET, where that is possible.
+client_secret = "shown-once-when-the-access-is-created"
+
+# Only when needed:
+# ca_file = "/home/anna/nabs-ca.pem"          # NABS has a certificate of its own
+# solidcraft = "/opt/solidcraft/solidcraft-cli" # not on the PATH
+# language = "de"                              # de or en, by default the system's

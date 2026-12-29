@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Mocked and simulated tests only; tests/real.sh needs SolidCraft and a NABS test instance.
+  # Mocked and simulated tests only; tests/real.py needs SolidCraft and a NABS test instance.
   rust:
     strategy:
       fail-fast: false
