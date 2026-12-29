@@ -493,6 +493,23 @@ impl Row {
         self.item.matches('.').count()
     }
 
+    /// SolidCraft weighs one placement. A guess it makes for want of a material is none.
+    fn mass(&self) -> Option<f64> {
+        let mass = self.mass_g?;
+        if self
+            .material
+            .split(';')
+            .any(|name| name.trim() == NO_MATERIAL)
+        {
+            return None;
+        }
+        match (self.quantity, self.quantity_unit.as_deref()) {
+            #[allow(clippy::cast_precision_loss)]
+            (Some(all), Some("mm")) if all > 0.0 => Some(mass * self.count as f64 * 1000.0 / all),
+            _ => Some(mass),
+        }
+    }
+
     /// For one piece of the row above. SolidCraft gives `quantity` for all placements together.
     fn amount(&self) -> Amount {
         let each = self.each.unwrap_or(self.count);
@@ -524,6 +541,9 @@ impl Row {
 fn parse_rows(bom: &Value) -> Result<Vec<Row>> {
     Vec::<Row>::deserialize(&bom["rows"]).map_err(|error| CadError::Answer(error.to_string()))
 }
+
+/// The material of a body before somebody chooses one.
+const NO_MATERIAL: &str = "Default";
 
 struct Reader {
     /// Component ids by name; a name can stand for several.
@@ -576,11 +596,9 @@ impl Reader {
                 component: row.definition.clone(),
                 revision: row.revision.as_ref().and_then(some),
                 drawing_number: details["properties"].as_object().and_then(drawing_number),
-                // What a body has before somebody chooses one.
-                material: some(&row.material).filter(|name| name != "Default"),
+                material: some(&row.material).filter(|name| name != NO_MATERIAL),
                 finish: some(&row.finish),
-                // The mass of an assembly is that of its parts, which stand on their own.
-                mass_g: row.mass_g.filter(|_| parts_inside.is_empty()),
+                mass_g: row.mass(),
                 bought,
                 amount: row.amount(),
                 parts: parts_inside,
@@ -674,6 +692,26 @@ mod tests {
         for sku in ["CRATE", "SET-LEG", "GBX-H"] {
             assert!(find(&plan.top, &[sku]).is_none(), "{sku}");
         }
+    }
+
+    #[test]
+    fn assemblies_weigh_what_is_inside_and_lengths_weigh_per_metre() {
+        let plan = Plan::of(&conveyor());
+        let mass = |path: &[&str]| find(&plan.top, path).and_then(|item| item.mass_g);
+        for (path, grams) in [
+            // 80 × 40 mm of steel, two pieces of three metres.
+            (&["CV-FR-3000", "PR-80X40"][..], 25_120.0),
+            (&["CV-DR-100", "CV-RL-400"], 9_426.341),
+            (&["CV-DR-100"], 26_061.394),
+        ] {
+            assert!(
+                mass(path).is_some_and(|mass| (mass - grams).abs() < 0.001),
+                "{path:?} {:?}",
+                mass(path)
+            );
+        }
+        // The belt has no body, so nobody knows what the whole conveyor weighs.
+        assert!(mass(&["BLT-PVC-400"]).is_none() && mass(&[]).is_none());
     }
 
     #[test]

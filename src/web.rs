@@ -7,7 +7,7 @@ use crate::{
     mapping::Plan,
     nabs::Nabs,
     solidcraft::{SolidCraft, State},
-    sync::{compare, create_article, import, preview, where_used},
+    sync::{compare, create_article, import, next_number, preview, where_used},
     text::{Language, explain},
 };
 use serde::Deserialize;
@@ -349,6 +349,9 @@ impl Window {
             }
             "/api/documents" => self.documents(&ask),
             "/api/search" => Ok(serde_json::to_value(self.nabs()?.search(&ask.text)?)?),
+            "/api/next-number" => {
+                Ok(json!({ "sku": next_number(self.nabs()?.as_ref(), &ask.sku)? }))
+            }
             "/api/where-used" => Ok(serde_json::to_value(where_used(
                 self.nabs()?.as_ref(),
                 &ask.sku,

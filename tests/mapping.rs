@@ -76,7 +76,8 @@ fn nested_and_repeated_assemblies_keep_their_quantity_per_parent() {
     assert_eq!(body["components"][1]["components"][0]["quantity"], "2");
     assert_eq!(
         body["components"][1]["components"][0]["components"][1],
-        json!({ "sku": "BEARING", "name": "Part BEARING", "quantity": "2", "unit": "EA" })
+        json!({ "sku": "BEARING", "name": "Part BEARING", "quantity": "2", "unit": "EA",
+                "net_weight_kg": "0.1" })
     );
     // 6 × 2 on the conveyor and 2 × 2 in the drive.
     assert_eq!(need(&plan, "BEARING"), "16");
@@ -151,6 +152,48 @@ fn the_same_part_twice_in_one_assembly_is_one_line() {
     assert_eq!(body["components"].as_array().unwrap().len(), 2);
     assert_eq!(body["components"][0]["quantity"], "6");
     assert_eq!(need(&plan, "BOLT"), "6");
+}
+
+#[test]
+fn weights_are_sent_to_the_gram_and_only_when_complete() {
+    let weighing = |number, mass_g| Part {
+        mass_g,
+        ..part(number, 1)
+    };
+    let known = Part {
+        mass_g: Some(1_583.6),
+        ..group(
+            "KNOWN",
+            1,
+            vec![
+                weighing("PLATE", Some(1_583.4)),
+                weighing("FOIL", Some(0.2)),
+            ],
+        )
+    };
+    let open = Part {
+        mass_g: Some(100.0),
+        ..group("OPEN", 1, vec![part("A", 1), weighing("BELT", None)])
+    };
+    // The same plate modelled again, on the other side of half a gram.
+    let again = weighing("PLATE", Some(1_583.6));
+    let plan = plan(vec![known, open, again]);
+    assert!(!plan.blocked(), "{:?}", plan.issues);
+    let body = plan.import().unwrap();
+    let lines = &body["components"];
+    assert_eq!(lines[0]["net_weight_kg"], "1.584");
+    assert_eq!(lines[0]["components"][0]["net_weight_kg"], "1.583");
+    assert_eq!(lines[2]["net_weight_kg"], "1.583");
+    for without in [
+        &body,
+        &lines[1],
+        &lines[1]["components"][1],
+        &lines[0]["components"][1],
+    ] {
+        assert!(without.get("net_weight_kg").is_none(), "{without}");
+    }
+    let skus = vec!["BELT".to_owned()];
+    assert!(plan.issues.contains(&Issue::NoWeight { skus }));
 }
 
 #[test]

@@ -1,6 +1,7 @@
 """The whole way with the real SolidCraft and a real NABS test instance. Python's standard library only.
 
-    CONNECTOR_CONFIG  settings file of an API access to a TEST instance (solidcraft-connector connect)
+    CONNECTOR_CONFIG  settings file of an API access to a TEST instance (solidcraft-connector connect),
+                      with the role Engineering
     SOLIDCRAFT_CLI    solidcraft-cli, when it is not on the PATH
 
 NABS needs examples/suppliers.csv, articles.csv and stock.csv. Every run uses article numbers of its own and
@@ -66,12 +67,21 @@ def main():
         assert connector("preview", design, *short)["articles"] == planned["articles"]
         step("the preview names the missing articles and creates nothing")
 
+        body = {item["sku"]: item for _, item in flat(plan["top"])}
+        assert round(body["PR-80X40"]["mass_g"]) == 25120 and body["BLT-PVC-400"]["mass_g"] is None, body["PR-80X40"]
+        assert round(body[RUN + "DR-100"]["mass_g"]) == 26061 and body[RUN + "2000"]["mass_g"] is None
+        assert [i["skus"] for i in plan["issues"] if i["code"] == "no_weight"] == [["BLT-PVC-400"]], plan["issues"]
+
         before = {line["sku"]: line["price"] for line in connector("costs", design, *short)["lines"]}
         report = connector("import", design, *short, "--yes")
         assert not report["dry_run"] and {r["outcome"] for r in report["revisions"]} == {"created"}, report
         again = connector("import", design, *short, "--yes")
         assert not again["articles"]["created"] and {r["outcome"] for r in again["revisions"]} == {"unchanged"}, again
-        step("imported as drafts; the second time there is nothing to import")
+        # Articles with a kind have their weight now; the new ones wait until somebody chooses one.
+        assert not again["articles"]["updated"], again
+        assert "net_weight_kg" not in {conflict["field"] for conflict in again["conflicts"]}, again
+        assert RUN + "SB-010" in again["without_kind"] and "MOT-037-4P" not in again["without_kind"], again
+        step("imported as drafts with weights; the second time there is nothing to import")
 
         assert all(a["against"] and not a["changes"] for a in connector("compare", design, *short))
         missing = {a["sku"] for a in connector("compare", design, *long) if not a["against"]}
@@ -101,11 +111,16 @@ def main():
         # A number that is on another part already must not slip into an import.
         connector("assign", design, "Sensor bracket", "FT-M12-50")
         connector("read", design, *short, code=2)
-        connector("create", RUN + "SB-011", "Sensor bracket, wider")
-        connector("assign", design, "Sensor bracket", RUN + "SB-011")
+        number = connector("next-number", RUN + "SB-")["sku"]
+        assert number == RUN + "SB-011" == connector("next-number", RUN + "SB-010")["sku"], number
+        connector("create", number, "Sensor bracket, wider")
+        taken = connector("create", number, "Sensor bracket, wider", code=1)
+        assert "This article number is taken" in taken, taken
+        assert connector("next-number", RUN + "SB-")["sku"] == RUN + "SB-012"
+        connector("assign", design, "Sensor bracket", number)
         plan = connector("read", design, *short)
         assert RUN + "SB-011" in {i["sku"] for _, i in flat(plan["top"]) if i["component"] == "Sensor bracket"}
-        step("an article created and assigned in the design; a number used twice is refused")
+        step("the next number proposed, created and assigned in the design; a number used twice is refused")
 
 
 if __name__ == "__main__":

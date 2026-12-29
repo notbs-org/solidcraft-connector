@@ -11,7 +11,8 @@ SolidCraft owns the engineering facts, NABS the commercial ones. Neither overwri
 | Revision of an assembly | CAD revision of the BOM draft | NABS numbers its own revisions when a person releases. |
 | Free property `Drawing number` or `Zeichnungsnummer` | Drawing number of the BOM draft | For the design itself: `drawing_number` under the key `org.notbs.article` in its properties. |
 | Revision and drawing number of a single part | Import report | The drawing itself is kept with the article. |
-| Material, finish, mass | – | Shown before the import; SolidCraft's material `Default` counts as none. The import has no field for them. |
+| Mass | Net weight in kg | To the gram, for one piece or one metre. Only where the article has a kind and no weight; a different weight in NABS stays and is shown. |
+| Material, finish | – | Shown before the import; SolidCraft's material `Default` counts as none. The import has no field for them. |
 | – | Purchase price, supplier, lead time, stock | Read only. Never sent. |
 
 ## Which rows count
@@ -37,6 +38,13 @@ assemblies, which SolidCraft lists as one row.
 - A draft in NABS that a person has edited.
 
 Two names for one part number are only a note: the first one is used.
+
+## Which weight counts
+
+An assembly weighs what SolidCraft measures for it with everything inside. A part without a body or without a
+material has no weight, and then neither has any assembly around it: the sum would be too low. The preview names
+these parts. A bought part weighs what its model weighs; where the model is only a shape, type the real mass in SolidCraft or
+the weight in NABS.
 
 ## The reference in the design
 

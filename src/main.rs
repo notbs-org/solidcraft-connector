@@ -10,7 +10,7 @@ use solidcraft_connector::{
     mapping::{Issue, Item, Plan},
     nabs::Nabs,
     solidcraft::{SolidCraft, State},
-    sync::{Outcome, Report, compare, create_article, import, preview, where_used},
+    sync::{Outcome, Report, compare, create_article, import, next_number, preview, where_used},
     text::{Language, explain},
     web,
 };
@@ -107,6 +107,8 @@ enum Task {
         component: String,
         sku: String,
     },
+    /// Propose the next free article number of a series, such as CV-MB-. Reserves nothing.
+    NextNumber { prefix: String },
     /// Create an article.
     Create { sku: String, name: String },
     /// Show the assemblies that use an article.
@@ -316,6 +318,10 @@ impl Run {
                     println!("{component} = {} {}", article.sku, article.name);
                 })?;
             }
+            Task::NextNumber { prefix } => {
+                let sku = next_number(&self.nabs()?, &prefix)?;
+                self.answer(&serde_json::json!({ "sku": sku }), || println!("{sku}"))?;
+            }
             Task::Create { sku, name } => {
                 let article = create_article(&self.nabs()?, &sku, &name)?;
                 self.answer(&article, || println!("{} {}", article.sku, article.name))?;
@@ -452,6 +458,24 @@ impl Run {
                 },
                 self.say("Stückliste", "BOM"),
                 revision.identifier
+            );
+        }
+        for article in &report.articles.updated {
+            println!(
+                "~ {:<10} {:<32} {}",
+                self.say("Artikel", "article"),
+                article.sku,
+                self.say("Gewicht wird ergänzt", "weight is filled in"),
+            );
+        }
+        if !report.without_kind.is_empty() {
+            println!(
+                "! {}: {}",
+                self.say(
+                    "Gewicht noch nicht in NABS. Dort zuerst die Art des Artikels wählen, dann erneut übernehmen",
+                    "Weight not in NABS yet. Choose the kind of the article there first, then import again"
+                ),
+                report.without_kind.join(", ")
             );
         }
         for conflict in &report.conflicts {

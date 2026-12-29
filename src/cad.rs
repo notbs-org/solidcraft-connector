@@ -25,7 +25,8 @@ pub struct Part {
     pub drawing_number: Option<String>,
     pub material: Option<String>,
     pub finish: Option<String>,
-    /// The mass of one piece, for information.
+    /// What one piece weighs with everything inside it, or one metre of what is measured in metres.
+    /// Missing when the CAD system cannot know it.
     pub mass_g: Option<f64>,
     /// Bought as it is: nothing inside it matters.
     pub bought: bool,

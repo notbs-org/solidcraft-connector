@@ -78,6 +78,12 @@ impl NabsError {
                 ),
                 self.issues()
             ),
+            Self::Refused { code, .. } if code == "sku_exists" => language
+                .pick(
+                    "Diese Artikelnummer ist schon vergeben. Eine andere wählen oder den vorhandenen Artikel zuordnen.",
+                    "This article number is taken. Choose another one, or assign the article that has it."
+                )
+                .to_owned(),
             Self::Refused { status, detail, .. } => format!(
                 "{} ({status}). {detail}{}",
                 language.pick("NABS hat abgelehnt", "NABS refused"),

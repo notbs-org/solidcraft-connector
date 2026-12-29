@@ -6,11 +6,10 @@ stock, documents, a window in the browser and the command line.
 ## Next
 
 - **Ready-made programs** for Windows, macOS and Linux, so nobody has to install Rust.
-- **Costs without the right to write drafts, a proposed article number and the net weight in the import**, if NABS
-  takes up the [requirements](docs/requirements.md).
 
 ## Later
 
+- **Costs without the right to write drafts**, if NABS takes up the [requirement](docs/requirements.md).
 - **A panel inside SolidCraft.** Its plugins cannot reach a network today. When they can, or when a plugin may
   talk to a program on the same computer, the same functions move into a panel.
 - **The open design instead of the saved one**, through the MCP server SolidCraft brings along. It is a second

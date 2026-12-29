@@ -21,6 +21,9 @@ pub struct Report {
     /// Subassemblies first, the whole assembly last.
     pub revisions: Vec<Revision>,
     pub conflicts: Vec<Conflict>,
+    /// Articles nobody has given a kind yet. NABS takes their weight once they have one.
+    #[serde(default)]
+    pub without_kind: Vec<String>,
     #[serde(default)]
     pub plausibility: Option<Plausibility>,
 }
@@ -116,6 +119,7 @@ impl Report {
     /// Nothing would change: every article and every revision is there already.
     pub fn nothing_new(&self) -> bool {
         self.articles.created.is_empty()
+            && self.articles.updated.is_empty()
             && self
                 .revisions
                 .iter()
@@ -139,7 +143,8 @@ pub fn preview(nabs: &Nabs, plan: &Plan) -> Result<Report, NabsError> {
 }
 
 /// Leaves out what is no conflict or said already: bought parts often have nothing but their number
-/// for a name, and a draft in work shows as the outcome of its revision.
+/// for a name, a draft in work shows as the outcome of its revision, and a weight that waits for
+/// the kind of an article is one list instead of a line each.
 fn tidy(mut report: Report) -> Report {
     let in_work: BTreeSet<String> = report
         .revisions
@@ -147,7 +152,14 @@ fn tidy(mut report: Report) -> Report {
         .filter(|r| r.outcome == Outcome::Conflict)
         .map(|r| r.sku.clone())
         .collect();
+    let waits =
+        |conflict: &Conflict| conflict.field == "net_weight_kg" && conflict.stored.is_none();
+    let waiting = report.conflicts.iter().filter(|conflict| waits(conflict));
+    report.without_kind = waiting.map(|conflict| conflict.sku.clone()).collect();
     report.conflicts.retain(|conflict| {
+        if waits(conflict) {
+            return false;
+        }
         if conflict.field == "structure" {
             return !in_work.contains(&conflict.sku);
         }
@@ -320,6 +332,19 @@ fn changes(item: &Item, lines: &[Line]) -> Vec<Change> {
         });
     }
     found.into_values().filter(|c| c.cad != c.nabs).collect()
+}
+
+/// The next free number of a series: `CV-MB-` and `CV-MB-010` both ask for the one after the highest
+/// `CV-MB-…`. A proposal, nothing is reserved.
+pub fn next_number(nabs: &Nabs, like: &str) -> Result<String, NabsError> {
+    #[derive(Deserialize)]
+    struct Next {
+        sku: String,
+    }
+    let like = like.trim().to_uppercase();
+    let prefix = like.trim_end_matches(|letter: char| letter.is_ascii_digit());
+    let next: Next = nabs.get(&format!("/v1/articles:next-sku?prefix={}", escape(prefix)))?;
+    Ok(next.sku)
 }
 
 /// Registers one article a person decided on. An existing article number is refused by NABS.

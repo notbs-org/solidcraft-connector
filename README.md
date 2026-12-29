@@ -16,7 +16,7 @@ nothing in it needs AI.
 
 You need `solidcraft-cli`, the command line program of SolidCraft 0.76 or newer
 ([download](https://github.com/tangency-labs/solidcraft/releases)),
-a NABS with manufacturing switched on, and [Rust](https://rustup.rs) to build the connector:
+a NABS newer than release 2026.12.29.2 with manufacturing switched on, and [Rust](https://rustup.rs) to build the connector:
 
 ```sh
 cargo install --locked --git https://github.com/notbs-org/solidcraft-connector
@@ -26,16 +26,8 @@ cargo install --locked --git https://github.com/notbs-org/solidcraft-connector
 
 An administrator does this once in NABS:
 
-1. Create a role with these permissions. Without the ones marked \* everything else still works.
-
-   | For | Permissions |
-   |---|---|
-   | Bill of materials | `manufacturing.plan.read` `manufacturing.bom-revision.draft` |
-   | Articles | `master-data.article.read` `master-data.article.register` `master-data.article.rename` `master-data.article-commercial.write` `master-data.article-unit-roles.write` |
-   | Costs \* | `master-data.purchase-price.read` `master-data.partner.read` `inventory.reservation.read` |
-   | Documents \* | `documents.upload` `documents.document.read` `documents.version.read` `documents.link.write` |
-
-2. Under *Administration → API accesses* create an access with this role. The secret is shown once.
+Under *Administration → API accesses* create an access with the role *Engineering* (German: *Konstruktion*). The
+secret is shown once. The role can prepare drafts and cannot release them.
 
 Then on the designer's computer:
 
@@ -55,7 +47,7 @@ solidcraft-connector open my-designs
 opens the connector in the browser, for the designs in that folder. Save a design in SolidCraft, then:
 
 1. **Bill of materials** shows every part, what is missing, and what an import would do. *Assign* finds an
-   article or creates one and writes its number into the design. *Import as a draft* sends the assembly.
+   article, or creates one with the next free number, and writes the number into the design. *Import as a draft* sends the assembly.
 2. **Compare** shows where the design and NABS differ, down to the line.
 3. **Costs & stock** shows prices, suppliers, delivery times and stock, and what another configuration or
    length changes.
@@ -75,6 +67,7 @@ solidcraft-connector compare conveyor.sc
 solidcraft-connector costs conveyor.sc --configuration "2000 mm" --then-configuration "3000 mm"
 solidcraft-connector documents conveyor.sc
 solidcraft-connector assign conveyor.sc "Motor bracket" CV-MB-010
+solidcraft-connector next-number CV-MB-
 ```
 
 `--json` answers for scripts, `--language de` in German. Exit code 2 means a person has to settle something first.
@@ -88,7 +81,9 @@ and made-up suppliers, prices and stock for a **test** NABS. The [walk-through](
 
 - The connector reads the design as it was last saved. Close it in SolidCraft before assigning an article.
 - An assigned number replaces a part number that SolidCraft works out from a formula, in every configuration.
-- Prices, suppliers and names that NABS holds stay as they are. What goes where: [mapping](docs/mapping.md).
+- Prices, suppliers, names and weights that NABS holds stay as they are. What goes where: [mapping](docs/mapping.md).
+- NABS takes the weight of an article once somebody has chosen its kind there. New articles have none: choose it,
+  then import again.
 - Material costs are for purchased parts. NABS works out labour in the quotation, so a design comparison has none.
 - STEP, DXF, GLB and `.sc` files stay beside the design. They are large, and NABS only needs drawing and picture.
 - What would help from other repositories: [requirements](docs/requirements.md).

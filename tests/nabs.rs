@@ -7,7 +7,7 @@ use solidcraft_connector::{
     costs::costs,
     mapping::Plan,
     nabs::{Nabs, NabsError},
-    sync::{compare, import, preview},
+    sync::{compare, create_article, import, next_number, preview},
     text::Language,
 };
 use std::{
@@ -329,4 +329,48 @@ fn a_comparison_shows_changed_added_and_removed_lines() {
             ("OLD", text("1"), None)
         ]
     );
+}
+
+#[test]
+fn the_next_number_follows_the_series_that_was_typed() {
+    let (config, log) = mock(|_| Reply::Json(200, json!({ "sku": "CV-MB-012" })));
+    let nabs = Nabs::connect(&config).unwrap();
+    for typed in ["CV-MB-", " cv-mb-010 ", ""] {
+        assert_eq!(next_number(&nabs, typed).unwrap(), "CV-MB-012");
+    }
+    let asked: Vec<_> = log.lock().unwrap().iter().map(|l| l.0.clone()).collect();
+    assert_eq!(
+        asked,
+        ["CV-MB-", "CV-MB-", ""].map(|p| format!("GET /v1/articles:next-sku?prefix={p}"))
+    );
+}
+
+#[test]
+fn a_taken_number_is_said_in_both_languages() {
+    let (config, _) = mock(|_| {
+        let detail = "SKU already registered";
+        Reply::Json(409, json!({ "code": "sku_exists", "detail": detail }))
+    });
+    let nabs = Nabs::connect(&config).unwrap();
+    let error = create_article(&nabs, "BOLT", "Bolt").unwrap_err();
+    assert!(error.text(Language::De).contains("schon vergeben"));
+    assert!(error.text(Language::En).contains("is taken"));
+}
+
+#[test]
+fn a_weight_alone_is_worth_an_import_and_may_wait_for_the_kind() {
+    let (config, _) = mock(|_| {
+        let mut report = report("unchanged");
+        report["articles"]["updated"] =
+            json!([{ "sku": "BOLT", "name": "Bolt", "filled": ["net_weight_kg"] }]);
+        report["conflicts"] = json!([
+            { "sku": "NEW", "field": "net_weight_kg", "imported": "0.1", "detail": "no kind yet" },
+            { "sku": "TOP", "field": "net_weight_kg", "stored": "2", "imported": "3", "detail": "keeps" }]);
+        Reply::Json(200, report)
+    });
+    let planned = preview(&Nabs::connect(&config).unwrap(), &plan()).unwrap();
+    assert!(!planned.nothing_new());
+    assert_eq!(planned.without_kind, ["NEW"]);
+    assert_eq!(planned.conflicts.len(), 1);
+    assert_eq!(planned.conflicts[0].sku, "TOP");
 }

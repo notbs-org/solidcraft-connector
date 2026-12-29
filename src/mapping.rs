@@ -7,7 +7,7 @@ use crate::{
 use nabs_values::Decimal;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_SKU: usize = 32;
 const MAX_NAME: usize = 120;
@@ -23,6 +23,7 @@ pub struct Item {
     pub drawing_number: Option<String>,
     pub material: Option<String>,
     pub finish: Option<String>,
+    /// One piece, or one metre where `unit` is M. An assembly has one only when all its parts do.
     pub mass_g: Option<f64>,
     pub bought: bool,
     /// For one piece of the assembly above.
@@ -70,6 +71,10 @@ pub enum Issue {
     ShortenedName {
         sku: String,
     },
+    /// Parts of unknown weight; the assemblies around them have none either.
+    NoWeight {
+        skus: Vec<String>,
+    },
     Cad {
         detail: String,
     },
@@ -91,6 +96,7 @@ impl Issue {
             Self::Rewritten { .. }
                 | Self::TwoNames { .. }
                 | Self::ShortenedName { .. }
+                | Self::NoWeight { .. }
                 | Self::Cad { .. }
         )
     }
@@ -179,6 +185,17 @@ impl Issue {
             Self::ShortenedName { sku } => {
                 format!("The name of {sku} is cut to {MAX_NAME} characters.")
             }
+            Self::NoWeight { skus } => {
+                let start = language.pick(
+                    "Ohne Gewicht, weil in SolidCraft Körper oder Material fehlen",
+                    "No weight, because a body or material is missing in SolidCraft",
+                );
+                let end = language.pick(
+                    "Auch die Baugruppen darüber werden ohne Gewicht übertragen.",
+                    "The assemblies above them are sent without one too.",
+                );
+                format!("{start}: {}. {end}", skus.join(", "))
+            }
             Self::Cad { detail } => format!("SolidCraft: {detail}"),
         }
     }
@@ -257,6 +274,7 @@ struct Known {
 struct Reader {
     known: BTreeMap<String, Known>,
     rewritten: BTreeMap<String, String>,
+    weightless: BTreeSet<String>,
     issues: Vec<Issue>,
 }
 
@@ -340,7 +358,17 @@ impl Reader {
             let inner = self.item(part, &total);
             add(&mut item.items, inner);
         }
+        // Without the weight of every part, the sum would be too low.
+        if item.items.iter().any(|inner| inner.mass_g.is_none()) {
+            item.mass_g = None;
+        }
         self.agree(part, &mut item);
+        if let Some(sku) = &item.sku
+            && item.mass_g.is_none()
+            && item.items.is_empty()
+        {
+            self.weightless.insert(sku.clone());
+        }
         item
     }
 
@@ -379,6 +407,8 @@ impl Reader {
             });
             item.name.clone_from(&first.name);
         }
+        // One article, one weight, also where two models differ in the last digits.
+        item.mass_g = first.mass_g;
         for issue in found {
             self.tell(issue);
         }
@@ -445,6 +475,11 @@ impl Plan {
         if !reader.rewritten.is_empty() {
             reader.issues.push(Issue::Rewritten {
                 numbers: reader.rewritten.into_iter().collect(),
+            });
+        }
+        if !reader.weightless.is_empty() && !top.items.is_empty() {
+            reader.issues.push(Issue::NoWeight {
+                skus: reader.weightless.into_iter().collect(),
             });
         }
         // What must be settled comes first.
@@ -516,6 +551,18 @@ impl Plan {
     }
 }
 
+impl Item {
+    /// In kilograms to the gram, as NABS keeps it; missing when that would be nothing.
+    fn net_weight(&self) -> Option<Decimal> {
+        let grams = self.mass_g?.round();
+        if !(1.0..=1e9).contains(&grams) {
+            return None;
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        Decimal::new(grams as i128, 3).ok()
+    }
+}
+
 fn node(item: &Item) -> Option<Map<String, Value>> {
     let mut fields = Map::new();
     fields.insert("sku".into(), json!(item.sku.as_ref()?));
@@ -529,6 +576,9 @@ fn node(item: &Item) -> Option<Map<String, Value>> {
         if let Some(value) = value {
             fields.insert(key.into(), json!(value));
         }
+    }
+    if let Some(weight) = item.net_weight() {
+        fields.insert("net_weight_kg".into(), json!(weight));
     }
     if !item.items.is_empty() {
         let inner = item

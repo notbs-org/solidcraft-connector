@@ -100,6 +100,7 @@ dialog form{display:grid;gap:14px}
   <details><summary data-t="newArticle"></summary>
     <div class="row" style="margin-top:12px">
       <label><span data-t="number"></span><input name="sku" maxlength="32" autocomplete="off"></label>
+      <button type="button" id="next" data-t="nextNumber"></button>
       <label style="flex:1"><span data-t="name"></span><input name="name" maxlength="120" autocomplete="off"></label>
       <button type="button" id="create" data-t="createAssign"></button>
     </div></details>
@@ -121,17 +122,19 @@ const words = {
   assignHint: ['Die Artikelnummer wird als Teilenummer in die SolidCraft-Datei geschrieben. Die Datei vorher in SolidCraft speichern und schließen.', 'The article number is written into the SolidCraft file as the part number. Save and close the file in SolidCraft first.'],
   usedIn: ['Verbaut in', 'Used in'],
   searchArticle: ['Artikel suchen', 'Find an article'], search: ['Suchen', 'Search'], newArticle: ['Neuen Artikel anlegen', 'Create a new article'],
-  number: ['Artikelnummer', 'Article number'], name: ['Bezeichnung', 'Name'], createAssign: ['Anlegen und zuordnen', 'Create and assign'],
+  number: ['Artikelnummer', 'Article number'], name: ['Bezeichnung', 'Name'], nextNumber: ['Nächste freie', 'Next free'], createAssign: ['Anlegen und zuordnen', 'Create and assign'],
   assign: ['Zuordnen', 'Assign'], assignTo: ['Artikel für', 'Article for'],
   working: ['SolidCraft liest die Konstruktion …', 'SolidCraft reads the design …'], asking: ['NABS wird gefragt …', 'Asking NABS …'], importing: ['Wird übernommen …', 'Importing …'], exporting: ['Dateien werden geschrieben und abgelegt …', 'Writing and storing the files …'],
   none: ['In diesem Ordner liegt keine SolidCraft-Datei (.sc):', 'There is no SolidCraft file (.sc) in this folder:'],
-  quantity: ['Menge', 'Quantity'], details: ['Revision · Zeichnung · Material · Oberfläche', 'Revision · drawing · material · finish'], inNabs: ['In NABS', 'In NABS'],
+  quantity: ['Menge', 'Quantity'], details: ['Revision · Zeichnung · Material · Oberfläche · Gewicht', 'Revision · drawing · material · finish · weight'], inNabs: ['In NABS', 'In NABS'],
   exists: ['vorhanden', 'exists'], isNew: ['neu', 'new'], noNumber: ['fehlt', 'missing'],
   open: ['Vor dem Übernehmen klären', 'To settle before importing'], hints: ['Hinweise', 'Notes'],
   result: ['Was beim Übernehmen passiert', 'What an import does'],
   newArticles: ['neue Artikel', 'new articles'], newDrafts: ['neue Entwürfe', 'new drafts'], same: ['unverändert', 'unchanged'],
   nothing: ['NABS ist auf demselben Stand. Es gibt nichts zu übernehmen.', 'NABS is up to date. There is nothing to import.'],
   blocked: ['Jemand bearbeitet in NABS einen Entwurf dieser Stückliste. Dort zuerst freigeben oder verwerfen:', 'Somebody edits a draft of this bill of materials in NABS. Release or discard it there first:'],
+  weightFor: ['Gewicht wird ergänzt:', 'Weight is filled in:'], weightKg: ['Gewicht in kg', 'weight in kg'],
+  noKind: ['Gewicht noch nicht in NABS. Dort zuerst die Art des Artikels wählen, dann erneut übernehmen:', 'Weight not in NABS yet. Choose the kind of the article there first, then import again:'],
   keeps: ['bleibt in NABS', 'stays in NABS'], inCad: ['im CAD', 'in the design'],
   import: ['Als Entwurf übernehmen', 'Import as a draft'], importHint: ['Freigeben kann den Entwurf nur eine Person in NABS.', 'Only a person can release the draft, in NABS.'],
   imported: ['Übernommen.', 'Imported.'], release: ['In NABS ansehen und freigeben', 'Look at it and release it in NABS'],
@@ -163,6 +166,8 @@ function el(tag, props = {}, ...inner) {
 const amount = (value) => String(value).replace('.', language === 'de' ? ',' : '.');
 const quoted = (text) => (language === 'de' ? `„${text}“` : `“${text}”`);
 const unit = (code) => ({ EA: language === 'de' ? 'St.' : 'pcs', M: 'm' })[code] ?? code;
+// To the gram, as it is sent.
+const weight = (item) => (item.mass_g >= 0.5 ? `${amount((Math.round(item.mass_g) / 1000).toFixed(3))}\u00a0kg${item.unit === 'M' ? '/m' : ''}` : null);
 const money = (value) => `${amount(value.amount)} ${value.currency}`;
 
 async function call(path, body = {}) {
@@ -249,7 +254,7 @@ function showBom() {
     const first = cell('code', item.sku ?? '–');
     first.style.paddingLeft = `${depth * 20}px`;
     rows.push([first, item.name, cell('number', `${amount(item.quantity)} ${unit(item.unit)}`),
-      cell('quiet', [item.revision, item.drawing_number, item.material, item.finish].filter(Boolean).join(' · ')), known,
+      cell('quiet', [item.revision, item.drawing_number, item.material, item.finish, weight(item)].filter(Boolean).join(' · ')), known,
       start.company ? el('button', { type: 'button', class: 'small', onclick: () => startAssign(item) }, t('assign')) : '']);
     item.items.forEach((inner) => walk(inner, depth + 1));
   };
@@ -269,13 +274,16 @@ function result() {
   if (!report) return null;
   const count = (outcome) => report.revisions.filter((revision) => revision.outcome === outcome);
   const conflicts = count('conflict');
-  const nothing = !report.articles.created.length && !count('created').length;
+  const updated = report.articles.updated.map((article) => article.sku);
+  const nothing = !report.articles.created.length && !updated.length && !count('created').length;
   const card = el('div', { class: 'card' }, el('h2', {}, t('result')));
   if (conflicts.length) card.append(el('p', { class: 'bad' }, `${t('blocked')} ${conflicts.map((revision) => revision.sku).join(', ')}`));
   else if (nothing) card.append(el('p', { class: 'good' }, t('nothing')));
   else card.append(el('p', {}, `${report.articles.created.length} ${t('newArticles')} · ${count('created').length} ${t('newDrafts')} · ${count('unchanged').length} ${t('same')}`));
+  if (updated.length) card.append(el('p', {}, `${t('weightFor')} ${updated.join(', ')}`));
+  if (report.without_kind.length) card.append(el('p', { class: 'quiet' }, `${t('noKind')} ${report.without_kind.join(', ')}`));
   if (report.conflicts.length) card.append(el('ul', { class: 'notes', style: 'margin-bottom:12px' }, ...report.conflicts.map((conflict) =>
-    el('li', {}, el('span', { class: 'warn' }, '!'), `${conflict.sku}: ${t('keeps')} ${quoted(conflict.stored ?? '–')}, ${t('inCad')} ${quoted(conflict.imported ?? '–')}`))));
+    el('li', {}, el('span', { class: 'warn' }, '!'), `${conflict.sku}${conflict.field === 'net_weight_kg' ? ` (${t('weightKg')})` : ''}: ${t('keeps')} ${quoted(conflict.stored ?? '–')}, ${t('inCad')} ${quoted(conflict.imported ?? '–')}`))));
   if (!conflicts.length && !nothing) {
     // One key for this preview: pressing again after a lost answer imports nothing twice.
     const key = `solidcraft-${crypto.randomUUID()}`;
@@ -402,6 +410,11 @@ async function assign(sku, name) {
 }
 
 $('assign').querySelector('form').onsubmit = (event) => { event.preventDefault(); find(); };
+$('next').onclick = async () => {
+  const form = $('assign').querySelector('form');
+  alertOf($('assign'), '');
+  try { form.sku.value = (await call('next-number', { sku: form.sku.value })).sku; } catch (error) { alertOf($('assign'), error.message); }
+};
 $('create').onclick = () => { const form = $('assign').querySelector('form'); if (form.sku.value.trim() && form.name.value.trim()) assign(form.sku.value.trim(), form.name.value.trim()); };
 document.querySelectorAll('[data-close]').forEach((button) => (button.onclick = () => button.closest('dialog').close()));
 $('settings').onclick = () => { const form = $('connect').querySelector('form'); form.url.value = start.url ?? ''; form.client_id.value = start.client_id ?? ''; form.client_secret.value = ''; alertOf($('connect'), ''); $('connect').showModal(); };
