@@ -2,7 +2,7 @@
 //! The total is worked out by NABS; here nothing is calculated but the difference of two totals.
 use crate::{
     mapping::{Need, Plan},
-    nabs::{Nabs, NabsError, escape},
+    nabs::{Article, Nabs, NabsError, escape},
     sync::{Report, preview},
 };
 use nabs_values::{Decimal, Money};
@@ -52,29 +52,103 @@ pub struct Stock {
     pub expected: Option<String>,
 }
 
-pub fn costs(nabs: &Nabs, plan: &Plan) -> Result<Costs, NabsError> {
-    let report = preview(nabs, plan)?;
-    let mut suppliers = BTreeMap::new();
-    let mut stock_unknown = false;
-    let lines = plan
-        .needs()
-        .into_iter()
-        .map(|need| line(nabs, need, &mut suppliers, &mut stock_unknown))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(sum_up(&report, lines, stock_unknown))
+/// What NABS knows about buying each article, kept to be asked again only when somebody wants news.
+#[derive(Clone, Debug, Default)]
+pub struct Market {
+    known: BTreeMap<String, Facts>,
+    suppliers: BTreeMap<String, Option<String>>,
 }
 
-fn sum_up(report: &Report, lines: Vec<Line>, stock_unknown: bool) -> Costs {
-    let owned = |skus: Vec<&str>| skus.into_iter().map(str::to_owned).collect();
+#[derive(Clone, Debug)]
+pub struct Facts {
+    /// Nothing while NABS does not know the article.
+    pub article: Option<Article>,
+    price: Option<String>,
+    supplier: Option<String>,
+    delivery_days: Option<u64>,
+    stock: Option<Stock>,
+    stock_unknown: bool,
+}
+
+impl Market {
+    pub fn facts(&self, sku: &str) -> Option<&Facts> {
+        self.known.get(sku)
+    }
+
+    /// Asks about every article that is not known yet, a few at a time.
+    pub fn ask<'a>(
+        &mut self,
+        nabs: &Nabs,
+        skus: impl Iterator<Item = &'a str>,
+    ) -> Result<(), NabsError> {
+        let mut open: Vec<&str> = skus.filter(|sku| !self.known.contains_key(*sku)).collect();
+        open.sort_unstable();
+        open.dedup();
+        for some in open.chunks(8) {
+            let answers: Vec<_> = std::thread::scope(|scope| {
+                let asked: Vec<_> = some
+                    .iter()
+                    .map(|sku| scope.spawn(move || ask(nabs, sku)))
+                    .collect();
+                asked.into_iter().map(|one| one.join()).collect()
+            });
+            for (sku, answer) in some.iter().zip(answers) {
+                let answer = answer.map_err(|_| NabsError::Answer((*sku).to_owned()))?;
+                let (mut facts, supplier) = answer?;
+                if let Some(id) = supplier {
+                    facts.supplier = match self.suppliers.entry(id) {
+                        Entry::Occupied(known) => known.get().clone(),
+                        Entry::Vacant(open) => {
+                            let path = format!("/v1/partners/{}", escape(open.key()));
+                            let partner: Option<Value> = nabs.find(&path)?;
+                            let name = partner.and_then(|p| p["name"].as_str().map(str::to_owned));
+                            open.insert(name).clone()
+                        }
+                    };
+                }
+                self.known.insert((*sku).to_owned(), facts);
+            }
+        }
+        Ok(())
+    }
+
+    /// Prices, stock and delivery times for everything a plan takes. Without a preview from NABS
+    /// there is no total.
+    pub fn costs(&self, plan: &Plan, report: Option<&Report>) -> Costs {
+        let needs = plan.needs();
+        let stock_unknown = needs
+            .iter()
+            .filter_map(|need| self.known.get(&need.sku))
+            .any(|facts| facts.stock_unknown);
+        let lines = needs
+            .into_iter()
+            .map(|need| line(need, &self.known, stock_unknown))
+            .collect();
+        sum_up(report, lines, stock_unknown)
+    }
+}
+
+pub fn costs(nabs: &Nabs, plan: &Plan) -> Result<Costs, NabsError> {
+    let report = preview(nabs, plan)?;
+    let mut market = Market::default();
+    let needs = plan.needs();
+    market.ask(nabs, needs.iter().map(|need| need.sku.as_str()))?;
+    Ok(market.costs(plan, Some(&report)))
+}
+
+fn sum_up(report: Option<&Report>, lines: Vec<Line>, stock_unknown: bool) -> Costs {
+    let found = |code| {
+        let skus = report.map(|report| report.found(code)).unwrap_or_default();
+        skus.into_iter().map(str::to_owned).collect()
+    };
     Costs {
-        total: report.cost().cloned(),
+        total: report.and_then(Report::cost).cloned(),
         withheld: report
-            .plausibility
-            .as_ref()
+            .and_then(|report| report.plausibility.as_ref())
             .is_some_and(|p| p.costs_withheld),
-        draft_in_work: report.conflicted(),
-        without_price: owned(report.found("no_price")),
-        without_supplier: owned(report.found("no_supplier")),
+        draft_in_work: report.is_some_and(Report::conflicted),
+        without_price: found("no_price"),
+        without_supplier: found("no_supplier"),
         longest_delivery_days: lines
             .iter()
             .filter(|line| line.short)
@@ -85,49 +159,27 @@ fn sum_up(report: &Report, lines: Vec<Line>, stock_unknown: bool) -> Costs {
     }
 }
 
-fn line(
-    nabs: &Nabs,
-    need: Need,
-    suppliers: &mut BTreeMap<String, Option<String>>,
-    stock_unknown: &mut bool,
-) -> Result<Line, NabsError> {
-    let article = nabs.article(&need.sku)?;
+/// The facts, and the id of the supplier.
+fn ask(nabs: &Nabs, sku: &str) -> Result<(Facts, Option<String>), NabsError> {
+    let article = nabs.article(sku)?;
     let commercial = article
         .as_ref()
         .and_then(|article| article.commercial.clone())
         .unwrap_or(Value::Null);
     let price = &commercial["purchase_price"];
     let preferred = &commercial["preferred_supplier"];
-    let supplier = match preferred["partner_id"].as_str() {
-        None => None,
-        Some(id) => match suppliers.entry(id.to_owned()) {
-            Entry::Occupied(known) => known.get().clone(),
-            Entry::Vacant(open) => {
-                let partner: Option<Value> = nabs.find(&format!("/v1/partners/{}", escape(id)))?;
-                let name = partner.and_then(|partner| partner["name"].as_str().map(str::to_owned));
-                open.insert(name).clone()
-            }
-        },
-    };
-    let stock = if article.is_none() || *stock_unknown {
-        None
+    let (stock, stock_unknown) = if article.is_none() {
+        (None, false)
     } else {
-        match stock(nabs, &need.sku) {
+        match stock(nabs, sku) {
             Err(NabsError::Refused {
                 status: 403 | 502..=504,
                 ..
-            }) => {
-                *stock_unknown = true;
-                None
-            }
-            other => other?,
+            }) => (None, true),
+            other => (other?, false),
         }
     };
-    let available = stock
-        .as_ref()
-        .map_or(Decimal::ZERO, |stock| stock.available);
-    Ok(Line {
-        new: article.is_none(),
+    let facts = Facts {
         price: price["amount"].as_str().map(|amount| {
             let field = |value: &Value| value.as_str().unwrap_or_default().to_owned();
             format!(
@@ -138,12 +190,31 @@ fn line(
                 field(&price["per"]["unit"])
             )
         }),
-        supplier,
+        supplier: None,
         delivery_days: preferred["lead_time_days"].as_u64(),
-        short: !*stock_unknown && available < need.quantity,
+        stock,
+        stock_unknown,
+        article,
+    };
+    let supplier = preferred["partner_id"].as_str().map(str::to_owned);
+    Ok((facts, supplier))
+}
+
+fn line(need: Need, known: &BTreeMap<String, Facts>, stock_unknown: bool) -> Line {
+    let facts = known.get(&need.sku);
+    let stock = facts.and_then(|facts| facts.stock.clone());
+    let available = stock
+        .as_ref()
+        .map_or(Decimal::ZERO, |stock| stock.available);
+    Line {
+        new: facts.is_none_or(|facts| facts.article.is_none()),
+        price: facts.and_then(|facts| facts.price.clone()),
+        supplier: facts.and_then(|facts| facts.supplier.clone()),
+        delivery_days: facts.and_then(|facts| facts.delivery_days),
+        short: !stock_unknown && available < need.quantity,
         stock,
         need,
-    })
+    }
 }
 
 /// `23.4` reads better as `23.40`; more decimals stay.

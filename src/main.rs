@@ -7,9 +7,11 @@ use solidcraft_connector::{
     config::Config,
     costs::{Costs, costs, impact},
     documents::{Kept, Kind, export, export_folder, upload},
+    live::Live,
     mapping::{Issue, Item, Plan},
     nabs::Nabs,
-    solidcraft::{SolidCraft, State},
+    panel::follow,
+    solidcraft::{CadError, SolidCraft, State},
     sync::{Outcome, Report, compare, create_article, import, next_number, preview, where_used},
     text::{Language, explain},
     web,
@@ -19,6 +21,7 @@ use std::{
     io::{self, BufRead, IsTerminal, Write},
     path::PathBuf,
     process::ExitCode,
+    time::Duration,
 };
 
 /// Brings SolidCraft assemblies into Not Another Business System.
@@ -67,6 +70,12 @@ enum Task {
         /// Do not start a browser, only print the address.
         #[arg(long)]
         no_browser: bool,
+    },
+    /// Show prices, stock and attributes inside SolidCraft while you design, until you stop it.
+    Live {
+        /// Put the panel into SolidCraft without asking.
+        #[arg(long)]
+        yes: bool,
     },
     /// Show the structure of a design and what is missing in it. Needs no NABS.
     Read(Design),
@@ -260,6 +269,7 @@ impl Run {
                 self.language,
                 !no_browser,
             )?,
+            Task::Live { yes } => return self.live(yes),
             Task::Read(design) => {
                 let plan = self.plan(&design)?;
                 self.answer(&plan, || structure(&plan.top, 0, self.language))?;
@@ -391,6 +401,71 @@ impl Run {
                 company.name.as_deref().unwrap_or(nabs.url())
             );
         })
+    }
+
+    /// Waits for SolidCraft, however often it is closed and opened again.
+    fn live(&self, yes: bool) -> Outcomes<bool> {
+        let nabs = self.nabs()?;
+        let mut waiting = false;
+        loop {
+            let Some(live) = Live::find()? else {
+                if !waiting {
+                    println!(
+                        "{}",
+                        self.say(
+                            "Warte auf SolidCraft. Dort muss unter Preferences > Assistant > Agents through MCP „Let AI agents connect“ an sein.",
+                            "Waiting for SolidCraft. It needs Preferences > Assistant > Agents through MCP > \"Let AI agents connect\" turned on."
+                        )
+                    );
+                    waiting = true;
+                }
+                std::thread::sleep(Duration::from_secs(2));
+                continue;
+            };
+            waiting = false;
+            let panel = match live.panel(self.language)? {
+                Some(panel) => panel,
+                None => {
+                    if !yes
+                        && !self.agreed(self.say(
+                            "Den Bereich „NABS“ in SolidCraft einrichten? Er darf nur in den eigenen Ordner des Connectors schreiben.",
+                            "Set up the \"NABS\" panel in SolidCraft? It may only write into the connector's own folder.",
+                        ))?
+                    {
+                        return Ok(false);
+                    }
+                    live.install(self.language)?;
+                    live.panel(self.language)?.ok_or(self.say(
+                        "SolidCraft hat den Bereich nicht angenommen.",
+                        "SolidCraft did not accept the panel.",
+                    ))?
+                }
+            };
+            println!(
+                "{}",
+                self.say(
+                    "Verbunden. Der Bereich „NABS“ steht in SolidCraft. Beenden mit Strg+C.",
+                    "Connected. The \"NABS\" panel is in SolidCraft. Stop with Ctrl+C."
+                )
+            );
+            match follow(&live, &panel, &nabs, self.language) {
+                Err(CadError::Lost(_)) | Ok(()) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+
+    /// Asks on the terminal; without one the answer is no.
+    fn agreed(&self, question: &str) -> Outcomes<bool> {
+        if !io::stdin().is_terminal() {
+            eprintln!("{question} --yes");
+            return Ok(false);
+        }
+        eprint!("{question} {} ", self.say("[j/N]", "[y/N]"));
+        io::stderr().flush()?;
+        let mut line = String::new();
+        io::stdin().lock().read_line(&mut line)?;
+        Ok(["j", "ja", "y", "yes"].contains(&line.trim().to_lowercase().as_str()))
     }
 
     fn import(&self, design: &Design, yes: bool) -> Outcomes<bool> {

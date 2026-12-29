@@ -16,6 +16,7 @@ fn part(number: &str, pieces: u64) -> Part {
         drawing_number: None,
         material: None,
         finish: None,
+        properties: Default::default(),
         mass_g: Some(100.0),
         bought: false,
         amount: Amount::Pieces(pieces),

@@ -36,6 +36,9 @@ pub enum CadError {
     Refused(String),
     #[error("SolidCraft answered in a form this version does not understand: {0}")]
     Answer(String),
+    /// The connection to the open window.
+    #[error("the connection to SolidCraft broke: {0}")]
+    Lost(String),
     #[error("{0} was saved by somebody else in the meantime; nothing was changed")]
     Changed(PathBuf),
 }
@@ -49,6 +52,9 @@ impl CadError {
             ),
             Self::Answer(detail) if language == Language::De => {
                 format!("Diese Version versteht die Antwort von SolidCraft nicht: {detail}")
+            }
+            Self::Lost(detail) if language == Language::De => {
+                format!("Die Verbindung zu SolidCraft ist abgebrochen: {detail}")
             }
             Self::Changed(path) if language == Language::De => format!(
                 "{} wurde inzwischen anderswo gespeichert. Nichts wurde geändert.",
@@ -326,7 +332,7 @@ impl SolidCraft {
 }
 
 /// `ask` runs commands on the design and gives a result for each.
-fn read(
+pub(crate) fn read(
     ask: impl Fn(&[Value]) -> Result<Vec<Value>>,
     state: &State,
     file: &str,
@@ -422,6 +428,7 @@ fn read(
             drawing_number: text(&document["metadata"][ARTICLE_KEY]["drawing_number"]),
             material: text(&properties["material"]),
             finish: text(&properties["finish"]),
+            properties: texts(&document["metadata"][ARTICLE_KEY]["properties"]),
             mass_g: results[first + 2]["total_mass_g"].as_f64(),
             bought: false,
             amount: Amount::Pieces(1),
@@ -445,6 +452,16 @@ fn modified(path: &Path) -> Result<(u64, std::time::SystemTime)> {
 fn text(value: &Value) -> Option<String> {
     let text = value.as_str()?.trim();
     (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// The entries of an object that say something.
+fn texts(value: &Value) -> BTreeMap<String, String> {
+    value
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, value)| Some((name.clone(), text(value)?)))
+        .collect()
 }
 
 fn warnings(bom: &Value) -> Vec<String> {
@@ -598,6 +615,7 @@ impl Reader {
                 drawing_number: details["properties"].as_object().and_then(drawing_number),
                 material: some(&row.material).filter(|name| name != NO_MATERIAL),
                 finish: some(&row.finish),
+                properties: texts(&details["properties"]),
                 mass_g: row.mass(),
                 bought,
                 amount: row.amount(),

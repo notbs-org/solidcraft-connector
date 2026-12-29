@@ -1,0 +1,92 @@
+{
+  "id": "nabs",
+  "name": "Not Another Business System",
+  "version": "0.1.0",
+  "description": "‹Preise, Bestand und Merkmale aus NABS neben der Konstruktion.|Prices, stock and attributes from NABS beside the design.›",
+  "capabilities": ["commands@0.2", "ui@0.1", "forms@0.1"],
+  "runtime": {
+    "module": "nabs.wasm",
+    "commands": [],
+    "permissions": {
+      "files": [{ "name": "connector", "read": false, "write": true }],
+      "clock": true
+    },
+    "entries": [
+      { "name": "show", "effect": "read", "host_ui": false, "input_schema": { "type": "object", "additionalProperties": true, "properties": {} } },
+      { "name": "pick", "effect": "edit", "input_schema": { "type": "object", "additionalProperties": true, "properties": {} } },
+      { "name": "edit", "effect": "read", "input_schema": { "type": "object", "additionalProperties": true, "properties": {} } },
+      { "name": "send", "effect": "edit", "input_schema": { "type": "object", "additionalProperties": true, "properties": {} } },
+      { "name": "take", "effect": "edit", "input_schema": { "type": "object", "additionalProperties": true, "properties": {} } },
+      { "name": "refresh", "effect": "edit", "input_schema": { "type": "object", "additionalProperties": true, "properties": {} } },
+      {
+        "name": "value",
+        "effect": "edit",
+        "host_ui": false,
+        "input_schema": {
+          "type": "object",
+          "title": "‹Merkmal pflegen|Edit attribute›",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-preview": false,
+          "additionalProperties": true,
+          "properties": {
+            "value": { "type": "string", "title": "‹Wert|Value›" },
+            "allowed": { "type": "string", "title": "‹Erlaubt|Allowed›" }
+          }
+        }
+      }
+    ],
+    "ui": {
+      "ui_version": 1,
+      "panels": [
+        {
+          "id": "nabs",
+          "title": "NABS",
+          "default_height": 760,
+          "zones": ["right", "bottom"],
+          "layout": {
+            "root": 0,
+            "nodes": [
+              { "widget": { "group": [1, 8] } },
+              { "widget": { "table": { "bind": "/notes", "row_id": "id", "columns": [
+                { "key": "text", "label": "‹Hinweis|Note›", "unit": null }
+              ], "select": "none", "on_select": null, "on_edit": null } } },
+              { "widget": { "table": { "bind": "/summary", "row_id": "id", "columns": [
+                { "key": "what", "label": "‹Übersicht|Summary›", "unit": null },
+                { "key": "value", "label": "‹Wert|Value›", "unit": null }
+              ], "select": "none", "on_select": null, "on_edit": null } } },
+              { "widget": { "toolbar": [
+                { "label": "‹Aktualisieren|Refresh›", "icon": null, "entry": "refresh" }
+              ] } },
+              { "widget": { "table": { "bind": "/parts", "row_id": "id", "columns": [
+                { "key": "sku", "label": "‹Artikel|Article›", "unit": null },
+                { "key": "price", "label": "‹Preis|Price›", "unit": null },
+                { "key": "stock", "label": "‹Frei / nötig|Free / needed›", "unit": null }
+              ], "select": "single", "on_select": "pick", "on_edit": null } } },
+              { "widget": { "table": { "bind": "/article", "row_id": "id", "columns": [
+                { "key": "what", "label": "‹Gewählter Artikel|Picked article›", "unit": null },
+                { "key": "value", "label": "‹Wert|Value›", "unit": null }
+              ], "select": "none", "on_select": null, "on_edit": null } } },
+              { "widget": { "table": { "bind": "/attributes", "row_id": "id", "columns": [
+                { "key": "name", "label": "‹Merkmal|Attribute›", "unit": null },
+                { "key": "cad", "label": "SolidCraft", "unit": null },
+                { "key": "nabs", "label": "NABS", "unit": null }
+              ], "select": "single", "on_select": null, "on_edit": "edit" } } },
+              { "widget": { "toolbar": [
+                { "label": "‹An NABS senden|Send to NABS›", "icon": null, "entry": "send" },
+                { "label": "‹Aus NABS übernehmen|Take from NABS›", "icon": null, "entry": "take" }
+              ] } },
+              { "widget": { "tabs": [
+                { "label": "‹Teile|Parts›", "child": 9 },
+                { "label": "‹Merkmale|Attributes›", "child": 10 }
+              ] } },
+              { "widget": { "group": [2, 3, 4] } },
+              { "widget": { "group": [5, 6, 7] } }
+            ]
+          }
+        }
+      ],
+      "workspaces": []
+    },
+    "limits": { "fuel": 1000000000, "memory_mib": 32, "deadline_ms": 5000 }
+  }
+}

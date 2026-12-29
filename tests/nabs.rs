@@ -127,6 +127,7 @@ fn part(number: &str, parts: Vec<Part>) -> Part {
         drawing_number: None,
         material: None,
         finish: None,
+        properties: Default::default(),
         mass_g: None,
         bought: false,
         amount: Amount::Pieces(2),

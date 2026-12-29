@@ -1,6 +1,7 @@
 //! What every CAD system can say about an assembly. Reading a program's data ends here and
 //! everything about NABS starts here, so another CAD system only needs its own reader.
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// How much of a part one piece of the assembly above it takes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -25,6 +26,9 @@ pub struct Part {
     pub drawing_number: Option<String>,
     pub material: Option<String>,
     pub finish: Option<String>,
+    /// What people wrote down about the part by name, such as `Surface` = `zinc plated`.
+    #[serde(default)]
+    pub properties: BTreeMap<String, String>,
     /// What one piece weighs with everything inside it, or one metre of what is measured in metres.
     /// Missing when the CAD system cannot know it.
     pub mass_g: Option<f64>,

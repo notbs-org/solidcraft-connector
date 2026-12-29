@@ -147,6 +147,13 @@ pub struct Found {
     pub kind: Option<String>,
 }
 
+struct Answer {
+    status: u16,
+    /// `Content-Location`.
+    location: Option<String>,
+    bytes: Vec<u8>,
+}
+
 /// A body to send, with its media type.
 pub enum Body<'a> {
     None,
@@ -313,7 +320,7 @@ impl Nabs {
         path: &str,
         body: &Body<'_>,
         key: Option<&str>,
-    ) -> Result<(u16, Vec<u8>)> {
+    ) -> Result<Answer> {
         let mut request = Request::builder()
             .method(method.clone())
             .uri(format!("{}{path}", self.config.url))
@@ -323,6 +330,13 @@ impl Nabs {
             request = request
                 .header("X-Nabs-Tenant", &self.company.tenant)
                 .header("X-Nabs-Organization", &self.company.organization);
+        }
+        if path.contains("/classification") {
+            // Without these NABS leaves out what older programs do not know.
+            request = request
+                .header("X-Nabs-Classification-Types", "boolean")
+                .header("X-Nabs-Classification-Constraints", "numeric-range")
+                .header("X-Nabs-Classification-Multi-Select", "true");
         }
         if let Some(key) = key {
             request = request.header("Idempotency-Key", key);
@@ -352,13 +366,21 @@ impl Nabs {
         }
         .map_err(failed)?;
         let status = response.status().as_u16();
-        let answer = response
+        let location = response
+            .headers()
+            .get("content-location")
+            .and_then(|place| place.to_str().ok().map(str::to_owned));
+        let bytes = response
             .body_mut()
             .with_config()
             .limit(MAX_ANSWER)
             .read_to_vec()
             .map_err(failed)?;
-        Ok((status, answer))
+        Ok(Answer {
+            status,
+            location,
+            bytes,
+        })
     }
 
     /// Sends a request that is safe to repeat: a read, or a command NABS recognises again by its
@@ -370,16 +392,42 @@ impl Nabs {
         body: &Body<'_>,
         key: Option<&str>,
     ) -> Result<T> {
+        Ok(self.send(method, path, body, key)?.0)
+    }
+
+    /// A read, with the place NABS names for exactly this state.
+    pub fn located<T: DeserializeOwned>(&self, path: &str) -> Result<(T, Option<String>)> {
+        self.send(&Method::GET, path, &Body::None, None)
+    }
+
+    fn send<T: DeserializeOwned>(
+        &self,
+        method: &Method,
+        path: &str,
+        body: &Body<'_>,
+        key: Option<&str>,
+    ) -> Result<(T, Option<String>)> {
         let mut attempt = 1;
         loop {
             let result = self.once(method, path, body, key);
-            let again = matches!(&result, Err(NabsError::Unreachable(_)) | Ok((502..=504, _)));
+            let again = matches!(
+                &result,
+                Err(NabsError::Unreachable(_))
+                    | Ok(Answer {
+                        status: 502..=504,
+                        ..
+                    })
+            );
             if again && attempt < ATTEMPTS {
                 std::thread::sleep(Duration::from_millis(500 * u64::from(attempt)));
                 attempt += 1;
                 continue;
             }
-            let (status, bytes) = result?;
+            let Answer {
+                status,
+                location,
+                bytes,
+            } = result?;
             if !(200..300).contains(&status) {
                 return Err(refused(status, &bytes));
             }
@@ -389,6 +437,7 @@ impl Nabs {
                 &bytes[..]
             };
             return serde_json::from_slice(bytes)
+                .map(|value| (value, location))
                 .map_err(|error| NabsError::Answer(format!("{path}: {error}")));
         }
     }
