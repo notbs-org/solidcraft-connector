@@ -1,11 +1,11 @@
 //! Preview, import and comparison. The connector keeps no state of its own: what is new and what
 //! has changed is always asked from NABS.
 use crate::{
-    mapping::{Item, Plan, contents},
+    mapping::{Item, Plan, article_number, contents},
     nabs::{Article, Body, Nabs, NabsError, escape},
     text::Language,
 };
-use nabs_values::Decimal;
+use nabs_values::{Decimal, Money};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -78,12 +78,6 @@ pub struct Plausibility {
     pub findings: Vec<Finding>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
-pub struct Money {
-    pub amount: Decimal,
-    pub currency: String,
-}
-
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Finding {
     pub code: String,
@@ -140,13 +134,26 @@ fn body(plan: &Plan) -> Result<Value, NabsError> {
 
 /// Asks NABS what an import would do. Writes nothing.
 pub fn preview(nabs: &Nabs, plan: &Plan) -> Result<Report, NabsError> {
-    nabs.post(&format!("{IMPORT}?dry_run=true"), &body(plan)?)
+    let report = nabs.post(&format!("{IMPORT}?dry_run=true"), &body(plan)?)?;
+    Ok(tidy(report))
+}
+
+/// Bought parts often have nothing but their number for a name. That NABS knows a better one is
+/// no conflict.
+fn tidy(mut report: Report) -> Report {
+    report.conflicts.retain(|conflict| {
+        conflict.field != "name"
+            || conflict.imported.as_deref().map(article_number).as_deref()
+                != Some(conflict.sku.as_str())
+    });
+    report
 }
 
 /// Creates missing articles and draft revisions, all or nothing. `key` stands for one decision of
 /// a person: repeating it after a lost answer returns the same report.
 pub fn import(nabs: &Nabs, plan: &Plan, key: &str) -> Result<Report, NabsError> {
     nabs.call(&Method::POST, IMPORT, &Body::Json(&body(plan)?), Some(key))
+        .map(tidy)
 }
 
 /// One assembly beside what NABS holds for it.
@@ -204,7 +211,12 @@ struct Bom {
 struct Line {
     sku: String,
     name: String,
-    quantity: Decimal,
+    quantity: Quantity,
+}
+
+#[derive(Deserialize)]
+struct Quantity {
+    value: Decimal,
 }
 
 #[derive(Deserialize)]
@@ -294,8 +306,8 @@ fn changes(item: &Item, lines: &[Line]) -> Vec<Change> {
             nabs: None,
         });
         change.nabs = Some(match change.nabs {
-            Some(sum) => sum.checked_add(&line.quantity).unwrap_or(sum),
-            None => line.quantity,
+            Some(sum) => sum.checked_add(&line.quantity.value).unwrap_or(sum),
+            None => line.quantity.value,
         });
     }
     found.into_values().filter(|c| c.cad != c.nabs).collect()
@@ -317,7 +329,8 @@ pub struct Usage {
     pub sku: String,
     pub name: String,
     pub revision: String,
-    pub quantity: Option<String>,
+    /// With its unit, for one piece of the assembly.
+    pub quantity: String,
 }
 
 pub fn where_used(nabs: &Nabs, sku: &str) -> Result<Vec<Usage>, NabsError> {
@@ -333,7 +346,11 @@ pub fn where_used(nabs: &Nabs, sku: &str) -> Result<Vec<Usage>, NabsError> {
             sku: text(&item["parent"]["sku"]),
             name: text(&item["parent"]["name"]),
             revision: text(&item["parent"]["revision"]),
-            quantity: item["quantity"].as_str().map(str::to_owned),
+            quantity: format!(
+                "{} {}",
+                text(&item["quantity"]["value"]),
+                text(&item["quantity"]["unit"])
+            ),
         })
         .collect())
 }

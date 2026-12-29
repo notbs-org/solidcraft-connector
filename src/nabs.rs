@@ -78,13 +78,8 @@ impl NabsError {
                 ),
                 self.issues()
             ),
-            Self::Refused {
-                status,
-                code,
-                detail,
-                ..
-            } => format!(
-                "{} ({status} {code}). {detail}{}",
+            Self::Refused { status, detail, .. } => format!(
+                "{} ({status}). {detail}{}",
                 language.pick("NABS hat abgelehnt", "NABS refused"),
                 self.issues()
             ),

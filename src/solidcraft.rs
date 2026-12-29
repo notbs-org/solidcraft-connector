@@ -236,126 +236,28 @@ fn refused(stderr: &[u8]) -> CadError {
 /// Reading an assembly.
 impl SolidCraft {
     pub fn read(&self, design: &Path, state: &State) -> Result<Assembly> {
-        let bom = |component: Option<&Value>| {
-            let mut params = json!({ "levels": "all", "group_by": ["definition"], "mass": true });
-            if let Some(component) = component {
-                params["component"] = component.clone();
-            }
-            command("assembly.bom", params)
+        let name = |part: Option<&std::ffi::OsStr>| {
+            part.unwrap_or_default().to_string_lossy().into_owned()
         };
-        let mut commands = state.commands();
-        let first = commands.len();
-        commands.extend([
-            command("document.metadata", json!({})),
-            command("component.list", json!({ "compact": true })),
-            bom(None),
-        ]);
-        let results = self.run(design, &commands, None)?;
-        let (document, list, rows) = (&results[first], &results[first + 1], &results[first + 2]);
-        let mut reader = Reader {
-            names: BTreeMap::new(),
-            details: BTreeMap::new(),
-            contents: BTreeMap::new(),
-            warnings: warnings(rows),
-        };
-        for component in list["components"].as_array().into_iter().flatten() {
-            if let Some(name) = text(&component["name"]) {
-                let ids = reader.names.entry(name).or_default();
-                ids.push(component["id"].clone());
-            }
-        }
-        let mut rows = parse_rows(rows)?;
-
-        // Rows under another one say neither what they hold as free properties nor, for a welded
-        // assembly, what is inside. Both are asked for in a second pass, until nothing is open.
-        loop {
-            let mut asked = Vec::new();
-            let mut commands = state.commands();
-            for row in &rows {
-                let Some(id) = reader.id(&row.definition) else {
-                    continue;
-                };
-                if !reader.details.contains_key(&row.definition) {
-                    reader.details.insert(row.definition.clone(), Value::Null);
-                    asked.push((row.definition.clone(), false));
-                    commands.push(command("component.metadata", json!({ "component": id })));
-                }
-                if row.bom_type == "inseparable" && !reader.contents.contains_key(&row.definition) {
-                    reader.contents.insert(row.definition.clone(), Vec::new());
-                    asked.push((row.definition.clone(), true));
-                    commands.push(bom(Some(&id)));
-                }
-            }
-            if asked.is_empty() {
-                break;
-            }
-            let results = self.run(design, &commands, None)?;
-            for ((definition, contents), result) in asked.into_iter().zip(&results[first..]) {
-                if contents {
-                    let inner = parse_rows(result)?;
-                    rows.extend(inner.iter().cloned());
-                    reader.warnings.extend(warnings(result));
-                    reader.contents.insert(definition, inner);
-                } else {
-                    reader.details.insert(definition, result.clone());
-                }
-            }
-        }
-
-        let top_rows = parse_rows(&results[first + 2])?;
-        let parts = reader.parts(&top_rows, 0);
-        for (name, ids) in &reader.names {
-            if ids.len() > 1 && rows.iter().any(|row| &row.definition == name) {
-                reader.warnings.push(format!(
-                    "{} components are called \"{name}\"; their drawing numbers are not read",
-                    ids.len()
-                ));
-            }
-        }
-        reader.warnings.sort();
-        reader.warnings.dedup();
-        let properties = &document["properties"];
-        let file = design
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let stem = design
-            .file_stem()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        Ok(Assembly {
-            top: Part {
-                number: text(&properties["part_number"]),
-                name: text(&properties["description"])
-                    .or_else(|| text(&properties["title"]))
-                    .unwrap_or(stem),
-                component: "root".into(),
-                revision: text(&properties["revision"]),
-                drawing_number: text(&document["metadata"][ARTICLE_KEY]["drawing_number"]),
-                material: text(&properties["material"]),
-                finish: text(&properties["finish"]),
-                mass_g: results[first + 2]["total_mass_g"].as_f64(),
-                bought: false,
-                amount: Amount::Pieces(1),
-                parts,
-            },
-            file,
-            warnings: reader.warnings,
-        })
+        read(
+            |commands| self.run(design, commands, None),
+            state,
+            &name(design.file_name()),
+            &name(design.file_stem()),
+        )
     }
 
     /// Writes an article's number into a component (`root` is the design itself), with a stable
     /// reference beside it. Nothing else about the component changes.
     pub fn assign(&self, design: &Path, component: &str, sku: &str, id: &str) -> Result<()> {
         let before = modified(design)?;
-        let read = |name| command(name, json!({ "component": component }));
         let root = component == "root";
         let known = self.run(
             design,
             &[if root {
                 command("document.metadata", json!({}))
             } else {
-                read("component.metadata")
+                command("component.metadata", json!({ "component": component }))
             }],
             None,
         )?;
@@ -399,6 +301,113 @@ impl SolidCraft {
         fs::set_permissions(&saved, permissions).map_err(failed)?;
         fs::rename(&saved, design).map_err(failed)
     }
+}
+
+/// `ask` runs commands on the design and gives a result for each.
+fn read(
+    ask: impl Fn(&[Value]) -> Result<Vec<Value>>,
+    state: &State,
+    file: &str,
+    stem: &str,
+) -> Result<Assembly> {
+    let bom = |component: Option<&Value>| {
+        let mut params = json!({ "levels": "all", "group_by": ["definition"], "mass": true });
+        if let Some(component) = component {
+            params["component"] = component.clone();
+        }
+        command("assembly.bom", params)
+    };
+    let mut commands = state.commands();
+    let first = commands.len();
+    commands.extend([
+        command("document.metadata", json!({})),
+        command("component.list", json!({ "compact": true })),
+        bom(None),
+    ]);
+    let results = ask(&commands)?;
+    let (document, list, rows) = (&results[first], &results[first + 1], &results[first + 2]);
+    let mut reader = Reader {
+        names: BTreeMap::new(),
+        details: BTreeMap::new(),
+        contents: BTreeMap::new(),
+        warnings: warnings(rows),
+    };
+    for component in list["components"].as_array().into_iter().flatten() {
+        if let Some(name) = text(&component["name"]) {
+            let ids = reader.names.entry(name).or_default();
+            ids.push(component["id"].clone());
+        }
+    }
+    let mut rows = parse_rows(rows)?;
+
+    // Rows under another one say neither what they hold as free properties nor, for a welded
+    // assembly, what is inside. Both are asked for in a second pass, until nothing is open.
+    loop {
+        let mut asked = Vec::new();
+        let mut commands = state.commands();
+        for row in &rows {
+            let Some(id) = reader.id(&row.definition) else {
+                continue;
+            };
+            if !reader.details.contains_key(&row.definition) {
+                reader.details.insert(row.definition.clone(), Value::Null);
+                asked.push((row.definition.clone(), false));
+                commands.push(command("component.metadata", json!({ "component": id })));
+            }
+            if row.bom_type == "inseparable" && !reader.contents.contains_key(&row.definition) {
+                reader.contents.insert(row.definition.clone(), Vec::new());
+                asked.push((row.definition.clone(), true));
+                commands.push(bom(Some(&id)));
+            }
+        }
+        if asked.is_empty() {
+            break;
+        }
+        let results = ask(&commands)?;
+        for ((definition, contents), result) in asked.into_iter().zip(&results[first..]) {
+            if contents {
+                let inner = parse_rows(result)?;
+                rows.extend(inner.iter().cloned());
+                reader.warnings.extend(warnings(result));
+                reader.contents.insert(definition, inner);
+            } else {
+                reader.details.insert(definition, result.clone());
+            }
+        }
+    }
+
+    let top_rows = parse_rows(&results[first + 2])?;
+    let parts = reader.parts(&top_rows, 0);
+    for (name, ids) in &reader.names {
+        if ids.len() > 1 && rows.iter().any(|row| &row.definition == name) {
+            reader.warnings.push(format!(
+                "{} components are called \"{name}\"; their drawing numbers are not read",
+                ids.len()
+            ));
+        }
+    }
+    reader.warnings.sort();
+    reader.warnings.dedup();
+    let properties = &document["properties"];
+    Ok(Assembly {
+        top: Part {
+            number: text(&properties["part_number"]),
+            name: text(&properties["description"])
+                .or_else(|| text(&properties["title"]))
+                .unwrap_or_else(|| stem.to_owned()),
+            component: "root".into(),
+            revision: text(&properties["revision"]),
+            drawing_number: text(&document["metadata"][ARTICLE_KEY]["drawing_number"]),
+            material: text(&properties["material"]),
+            finish: text(&properties["finish"]),
+            mass_g: results[first + 2]["total_mass_g"].as_f64(),
+            bought: false,
+            amount: Amount::Pieces(1),
+            parts,
+        },
+        file: file.to_owned(),
+        warnings: reader.warnings,
+    })
 }
 
 fn modified(path: &Path) -> Result<(u64, std::time::SystemTime)> {

@@ -1,0 +1,332 @@
+//! The calls to NABS against a mock on this computer: signing in, interruptions, refusals. What
+//! NABS itself does with an import is shown by `tests/real.sh`.
+use serde_json::{Value, json};
+use solidcraft_connector::{
+    cad::{Amount, Assembly, Part},
+    config::Config,
+    costs::costs,
+    mapping::Plan,
+    nabs::{Nabs, NabsError},
+    sync::{compare, import, preview},
+    text::Language,
+};
+use std::{
+    io::{BufRead, BufReader, Read, Write},
+    net::{TcpListener, TcpStream},
+    sync::{Arc, Mutex},
+};
+
+/// Method, path, key and body of every request but sign-ins.
+type Log = Arc<Mutex<Vec<(String, Option<String>, Value)>>>;
+
+enum Reply {
+    Json(u16, Value),
+    /// The connection ends without an answer.
+    Broken,
+}
+
+/// Serves `reply` for everything but the sign-in and the session, one request per connection.
+fn mock(mut reply: impl FnMut(&str) -> Reply + Send + 'static) -> (Config, Log) {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let config = Config {
+        url: format!("http://{}", server.local_addr().unwrap()),
+        client_id: "api-test".into(),
+        client_secret: "synthetic".into(),
+        ..Config::default()
+    };
+    let log = Log::default();
+    let seen = Arc::clone(&log);
+    std::thread::spawn(move || {
+        for connection in server.incoming() {
+            let mut connection = connection.unwrap();
+            let request = Request::read(&connection);
+            let (method, url) = (&request.method, request.url.as_str());
+            if url.ends_with("/token") {
+                let right = request.body.contains("client_secret=synthetic");
+                let token = json!({ "access_token": "t", "expires_in": 900 });
+                answer(&mut connection, if right { 200 } else { 401 }, &token);
+                continue;
+            }
+            assert_eq!(request.header("authorization"), Some("Bearer t"));
+            if url == "/v1/session" {
+                let grant =
+                    json!({ "tenant_id": "t1", "organization_id": "o1", "permissions": [] });
+                answer(&mut connection, 200, &json!({ "grants": [grant] }));
+                continue;
+            }
+            assert_eq!(request.header("x-nabs-organization"), Some("o1"));
+            seen.lock().unwrap().push((
+                format!("{method} {url}"),
+                request.header("idempotency-key").map(str::to_owned),
+                serde_json::from_str(&request.body).unwrap_or(Value::Null),
+            ));
+            if let Reply::Json(status, value) = reply(url) {
+                answer(&mut connection, status, &value);
+            }
+        }
+    });
+    (config, log)
+}
+
+struct Request {
+    method: String,
+    url: String,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+impl Request {
+    fn read(connection: &TcpStream) -> Self {
+        let mut lines = BufReader::new(connection);
+        let mut line = || {
+            let mut text = String::new();
+            lines.read_line(&mut text).unwrap();
+            text.trim_end().to_owned()
+        };
+        let first = line();
+        let mut words = first.split(' ').map(str::to_owned);
+        let (method, url) = (words.next().unwrap(), words.next().unwrap());
+        let headers: Vec<(String, String)> = std::iter::from_fn(|| {
+            let line = line();
+            let (name, value) = line.split_once(": ")?;
+            Some((name.to_lowercase(), value.to_owned()))
+        })
+        .collect();
+        let length = headers.iter().find(|(name, _)| name == "content-length");
+        let mut body = vec![0; length.map_or(0, |(_, length)| length.parse().unwrap())];
+        lines.read_exact(&mut body).unwrap();
+        Self {
+            method,
+            url,
+            headers,
+            body: String::from_utf8(body).unwrap(),
+        }
+    }
+
+    fn header(&self, name: &str) -> Option<&str> {
+        let found = self.headers.iter().find(|(known, _)| known == name)?;
+        Some(&found.1)
+    }
+}
+
+fn answer(connection: &mut TcpStream, status: u16, body: &Value) {
+    let body = body.to_string();
+    let _ = write!(
+        connection,
+        "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+}
+
+fn part(number: &str, parts: Vec<Part>) -> Part {
+    Part {
+        number: Some(number.into()),
+        name: number.into(),
+        component: number.into(),
+        revision: Some("B".into()),
+        drawing_number: None,
+        material: None,
+        finish: None,
+        mass_g: None,
+        bought: false,
+        amount: Amount::Pieces(2),
+        parts,
+    }
+}
+
+fn plan() -> Plan {
+    Plan::of(&Assembly {
+        file: "test.sc".into(),
+        top: part(
+            "TOP",
+            vec![part("BOLT", Vec::new()), part("NEW", Vec::new())],
+        ),
+        warnings: Vec::new(),
+    })
+}
+
+fn report(outcome: &str) -> Value {
+    json!({
+        "dry_run": true,
+        "articles": { "created": [], "updated": [], "unchanged": ["BOLT"] },
+        "revisions": [{ "sku": "TOP", "revision": "draft", "identifier": "TOP/draft",
+                        "outcome": outcome, "status": "draft" }],
+        "conflicts": [],
+        "plausibility": { "cost": { "amount": "4.20", "currency": "EUR" },
+                          "findings": [{ "code": "no_price", "sku": "NEW" }] },
+    })
+}
+
+#[test]
+fn a_wrong_secret_is_a_sign_in_error() {
+    let (mut config, log) = mock(|_| Reply::Broken);
+    config.client_secret = "wrong".into();
+    let error = Nabs::connect(&config).err().unwrap();
+    assert!(matches!(error, NabsError::SignIn(401)));
+    assert!(error.text(Language::De).contains("Secret"));
+    assert!(log.lock().unwrap().is_empty());
+}
+
+#[test]
+fn plain_http_is_refused_for_other_computers() {
+    for url in [
+        "http://erp.example.com",
+        "http://localhost.example.com",
+        "ftp://x",
+    ] {
+        let config = Config {
+            url: url.into(),
+            ..Config::default()
+        };
+        assert!(
+            matches!(Nabs::connect(&config), Err(NabsError::Setup(_))),
+            "{url}"
+        );
+    }
+}
+
+#[test]
+fn an_interrupted_import_is_repeated_with_the_same_key() {
+    let mut calls = 0;
+    let (config, log) = mock(move |_| {
+        calls += 1;
+        match calls {
+            1 => Reply::Broken,
+            2 => Reply::Json(503, Value::Null),
+            _ => Reply::Json(200, report("created")),
+        }
+    });
+    let key = Nabs::new_key();
+    import(&Nabs::connect(&config).unwrap(), &plan(), &key).unwrap();
+    let log = log.lock().unwrap();
+    assert_eq!(log.len(), 3);
+    assert!(log.iter().all(|(path, sent, body)| {
+        path == "POST /v1/manufacturing/boms:import"
+            && sent.as_ref() == Some(&key)
+            && body["components"][0]["sku"] == "BOLT"
+    }));
+}
+
+#[test]
+fn an_outage_ends_with_a_plain_message() {
+    let (config, log) = mock(|_| Reply::Broken);
+    let error = preview(&Nabs::connect(&config).unwrap(), &plan()).unwrap_err();
+    assert!(
+        error
+            .text(Language::En)
+            .starts_with("NABS cannot be reached. Nothing was confirmed.")
+    );
+    assert_eq!(log.lock().unwrap().len(), 3);
+}
+
+#[test]
+fn a_refusal_is_not_repeated_and_says_why() {
+    let (config, log) = mock(|_| {
+        let issue = json!({ "code": "unsupported_unit", "detail": "BELT is counted in M" });
+        Reply::Json(
+            422,
+            json!({ "code": "invalid_import", "detail": "No.", "issues": [issue] }),
+        )
+    });
+    let nabs = Nabs::connect(&config).unwrap();
+    let text = import(&nabs, &plan(), "k").unwrap_err().text(Language::De);
+    assert!(text.contains("BELT is counted in M"), "{text}");
+    assert_eq!(log.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_draft_in_work_stops_the_import_and_hides_the_total() {
+    let (config, _) = mock(|url| match url {
+        "/v1/manufacturing/boms:import?dry_run=true" => Reply::Json(200, report("conflict")),
+        _ => Reply::Json(409, json!({ "code": "draft_exists" })),
+    });
+    let nabs = Nabs::connect(&config).unwrap();
+    let planned = preview(&nabs, &plan()).unwrap();
+    assert!(planned.conflicted() && planned.cost().is_none());
+    let text = import(&nabs, &plan(), "k").unwrap_err().text(Language::De);
+    assert!(text.contains("Nichts wurde geändert"), "{text}");
+}
+
+#[test]
+fn costs_name_what_is_missing() {
+    let (config, _) = mock(|url| match url {
+        "/v1/manufacturing/boms:import?dry_run=true" => {
+            let mut incomplete = report("created");
+            incomplete["plausibility"]
+                .as_object_mut()
+                .unwrap()
+                .remove("cost");
+            Reply::Json(200, incomplete)
+        }
+        "/v1/articles:find-by-sku?sku=BOLT" => Reply::Json(
+            200,
+            json!({
+            "id": "1", "sku": "BOLT", "name": "Bolt", "commercial": {
+                "purchase_price": { "amount": "0.18", "currency": "EUR", "per": { "value": "1", "unit": "EA" } },
+                "preferred_supplier": { "partner_id": "p1", "lead_time_days": 3 } } }),
+        ),
+        "/v1/partners/p1" => Reply::Json(200, json!({ "name": "Synthetic Screws" })),
+        "/v1/inventory/article-stock?sku=BOLT" => Reply::Json(
+            200,
+            json!({ "warehouses": [
+            { "available": "1", "reserved": "4", "on_order": "10",
+              "purchase_orders": [{ "expected_date": "2030-02-01" }, { "expected_date": "2030-01-05" }] }] }),
+        ),
+        _ => Reply::Json(404, Value::Null),
+    });
+    let costs = costs(&Nabs::connect(&config).unwrap(), &plan()).unwrap();
+    assert!(costs.total.is_none());
+    assert_eq!(costs.without_price, ["NEW"]);
+    let bolt = &costs.lines[0];
+    assert_eq!(bolt.price.as_deref(), Some("0.18 EUR / 1 EA"));
+    assert_eq!(bolt.supplier.as_deref(), Some("Synthetic Screws"));
+    let stock = bolt.stock.as_ref().unwrap();
+    assert_eq!(stock.expected.as_deref(), Some("2030-01-05"));
+    // Two are needed and one is free.
+    assert!(bolt.short && costs.longest_delivery_days == Some(3));
+    assert!(costs.lines[1].new && costs.lines[1].price.is_none());
+}
+
+#[test]
+fn a_comparison_shows_changed_added_and_removed_lines() {
+    let (config, _) = mock(|url| match url {
+        "/v1/manufacturing/boms/TOP/draft" => Reply::Json(404, Value::Null),
+        "/v1/manufacturing/boms?sku=TOP&status=released&limit=100" => Reply::Json(
+            200,
+            json!({
+            "items": [{ "revision": "v1.0", "released_at": "2030-01-01T00:00:00Z" },
+                      { "revision": "v2.0", "released_at": "2030-02-01T00:00:00Z" }] }),
+        ),
+        "/v1/manufacturing/boms/TOP/v2.0" => Reply::Json(
+            200,
+            json!({
+            "revision": "v2.0", "status": "released", "origin": { "cad_revision": "A" }, "lines": [
+                { "sku": "BOLT", "name": "Bolt", "quantity": { "value": "4", "unit": "EA" } },
+                { "sku": "OLD", "name": "Old", "quantity": { "value": "1", "unit": "EA" } }] }),
+        ),
+        other => panic!("{other}"),
+    });
+    let compared = compare(&Nabs::connect(&config).unwrap(), &plan()).unwrap();
+    let top = &compared[0];
+    assert!(!top.same() && top.revision_differs());
+    let changes: Vec<_> = top
+        .changes
+        .iter()
+        .map(|c| {
+            (
+                c.sku.as_str(),
+                c.nabs.map(|q| q.to_string()),
+                c.cad.map(|q| q.to_string()),
+            )
+        })
+        .collect();
+    let text = |value: &str| Some(value.to_owned());
+    assert_eq!(
+        changes,
+        [
+            ("BOLT", text("4"), text("2")),
+            ("NEW", None, text("2")),
+            ("OLD", text("1"), None)
+        ]
+    );
+}

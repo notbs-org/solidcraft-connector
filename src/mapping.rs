@@ -58,9 +58,9 @@ pub enum Issue {
         reason: String,
     },
     NoParts,
+    /// All part numbers NABS writes another way, each with its article number.
     Rewritten {
-        number: String,
-        sku: String,
+        numbers: Vec<(String, String)>,
     },
     TwoNames {
         sku: String,
@@ -156,11 +156,16 @@ impl Issue {
                     "The design has no parts that count in a bill of materials.",
                 )
                 .to_owned(),
-            Self::Rewritten { number, sku } if de => {
-                format!("Die Teilenummer „{number}“ wird in NABS zu {sku}.")
-            }
-            Self::Rewritten { number, sku } => {
-                format!("The part number \"{number}\" becomes {sku} in NABS.")
+            Self::Rewritten { numbers } => {
+                let list: Vec<_> = numbers
+                    .iter()
+                    .map(|(number, sku)| format!("{number} → {sku}"))
+                    .collect();
+                let start = language.pick(
+                    "NABS kennt nur Großbuchstaben, Ziffern und Bindestriche",
+                    "NABS has only capitals, digits and hyphens",
+                );
+                format!("{start}: {}", list.join(", "))
             }
             Self::TwoNames { sku, used, other } if de => {
                 format!("{sku} hat zwei Bezeichnungen. Übertragen wird „{used}“, nicht „{other}“.")
@@ -251,6 +256,7 @@ struct Known {
 #[derive(Default)]
 struct Reader {
     known: BTreeMap<String, Known>,
+    rewritten: BTreeMap<String, String>,
     issues: Vec<Issue>,
 }
 
@@ -278,10 +284,7 @@ impl Reader {
             return None;
         }
         if sku != number {
-            self.tell(Issue::Rewritten {
-                number: number.to_owned(),
-                sku: sku.clone(),
-            });
+            self.rewritten.insert(number.to_owned(), sku.clone());
         }
         Some(sku)
     }
@@ -438,6 +441,11 @@ impl Plan {
         let top = reader.item(&assembly.top, &one);
         if top.items.is_empty() {
             reader.tell(Issue::NoParts);
+        }
+        if !reader.rewritten.is_empty() {
+            reader.issues.push(Issue::Rewritten {
+                numbers: reader.rewritten.into_iter().collect(),
+            });
         }
         // What must be settled comes first.
         reader.issues.sort_by_key(|issue| !issue.blocks());

@@ -227,11 +227,13 @@ impl Run {
 
     /// Prints what is missing in the design; false when that stops an import.
     fn issues(&self, plan: &Plan) -> bool {
-        for issue in &plan.issues {
+        let blocked = plan.blocked();
+        // What only informs is not said again beside what has to be settled.
+        for issue in plan.issues.iter().filter(|i| i.blocks() || !blocked) {
             let mark = if issue.blocks() { "✗" } else { "·" };
             eprintln!("{mark} {}", issue.text(self.language));
         }
-        !plan.blocked()
+        !blocked
     }
 
     fn task(&self, task: Task) -> Outcomes<bool> {
@@ -321,10 +323,9 @@ impl Run {
                 let used = where_used(&self.nabs()?, &sku)?;
                 self.answer(&used, || {
                     for usage in &used {
-                        let quantity = usage.quantity.as_deref().unwrap_or("");
                         println!(
-                            "{quantity:>8} × {}/{} {}",
-                            usage.sku, usage.revision, usage.name
+                            "{:>8} × {}/{} {}",
+                            usage.quantity, usage.sku, usage.revision, usage.name
                         );
                     }
                     if used.is_empty() {
@@ -519,8 +520,8 @@ impl Run {
             return Ok(true);
         };
         let changed = Plan::of(&self.solidcraft().read(&design.design, &then)?);
-        if !self.issues(&changed) {
-            return Ok(false);
+        if changed.blocked() {
+            return Ok(self.issues(&changed));
         }
         let impact = impact(&self.nabs()?, &plan, &changed)?;
         self.answer(&impact, || {
@@ -536,9 +537,9 @@ impl Run {
                 Some(money) => println!(
                     "{}: {}{} {}",
                     self.say("Unterschied beim Material", "Difference in material"),
-                    if money.amount.is_positive() { "+" } else { "" },
-                    money.amount,
-                    money.currency
+                    if money.minor_units() > 0 { "+" } else { "" },
+                    money.amount(),
+                    money.currency().as_str()
                 ),
                 None => println!(
                     "{}",
@@ -570,7 +571,7 @@ impl Run {
                 None => self.say("nichts auf Lager", "none in stock").into(),
             };
             println!(
-                "{:<32} {:>8} {:<2}  {}  {}  {}  {}",
+                "{:<32} {:>8} {:<2}  {:<20}  {:<24}  {:>8}  {}",
                 line.need.sku,
                 line.need.quantity.to_string(),
                 line.need.unit,
@@ -587,7 +588,11 @@ impl Run {
         println!();
         let material = self.say("Material je Stück", "Material for one piece");
         match &costs.total {
-            Some(money) => println!("{material}: {} {}", money.amount, money.currency),
+            Some(money) => println!(
+                "{material}: {} {}",
+                money.amount(),
+                money.currency().as_str()
+            ),
             None if costs.withheld => println!(
                 "{material}: {}",
                 self.say(

@@ -3,9 +3,9 @@
 use crate::{
     mapping::{Need, Plan},
     nabs::{Nabs, NabsError, escape},
-    sync::{Money, Report, preview},
+    sync::{Report, preview},
 };
-use nabs_values::Decimal;
+use nabs_values::{Decimal, Money};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, btree_map::Entry};
@@ -131,7 +131,8 @@ fn line(
         price: price["amount"].as_str().map(|amount| {
             let field = |value: &Value| value.as_str().unwrap_or_default().to_owned();
             format!(
-                "{amount} {} / {} {}",
+                "{} {} / {} {}",
+                with_cents(amount),
                 field(&price["currency"]),
                 field(&price["per"]["value"]),
                 field(&price["per"]["unit"])
@@ -143,6 +144,15 @@ fn line(
         stock,
         need,
     })
+}
+
+/// `23.4` reads better as `23.40`; more decimals stay.
+fn with_cents(amount: &str) -> String {
+    match amount.split_once('.') {
+        None => format!("{amount}.00"),
+        Some((_, cents)) if cents.len() == 1 => format!("{amount}0"),
+        Some(_) => amount.to_owned(),
+    }
 }
 
 /// Nothing when the article has never been in stock, ordered or reserved.
@@ -216,11 +226,8 @@ pub fn impact(nabs: &Nabs, before: &Plan, after: &Plan) -> Result<Impact, NabsEr
     let shifts = shifts(&before.needs(), &after.needs());
     let (before, after) = (costs(nabs, before)?, costs(nabs, after)?);
     let difference = match (&before.total, &after.total) {
-        (Some(a), Some(b)) if a.currency == b.currency => {
-            b.amount.checked_sub(&a.amount).ok().map(|amount| Money {
-                amount,
-                currency: b.currency.clone(),
-            })
+        (Some(a), Some(b)) if a.currency() == b.currency() => {
+            Money::from_minor(b.minor_units() - a.minor_units(), b.currency()).ok()
         }
         _ => None,
     };
