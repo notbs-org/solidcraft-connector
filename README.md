@@ -16,7 +16,7 @@ nothing in it needs AI.
 
 You need `solidcraft-cli`, the command line program of SolidCraft 0.76 or newer
 ([download](https://github.com/tangency-labs/solidcraft/releases)),
-a NABS newer than release 2026.12.29.2 with manufacturing switched on, and [Rust](https://rustup.rs) to build the connector:
+a NABS 2026.12.29.3 or newer with manufacturing switched on, and [Rust](https://rustup.rs) to build the connector:
 
 ```sh
 cargo install --locked --git https://github.com/notbs-org/solidcraft-connector
