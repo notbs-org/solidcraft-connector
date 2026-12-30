@@ -18,6 +18,8 @@ design.sc ── solidcraft-cli ──▶ solidcraft.rs ──▶ cad.rs ──�
 | `nabs.rs` | Sign-in with an API access, requests, retries, typed errors |
 | `sync.rs` | Preview, import, comparison, where-used |
 | `costs.rs` | Prices, stock and delivery times, and what a design change does to them |
+| `delivery.rs` | The day everything a design takes could be there |
+| `reuse.rs` | Articles on their way out with their replacement, and similar ones NABS already has |
 | `attributes.rs` | Classes and attributes of articles: what fits, what differs, both ways |
 | `live.rs` | The open SolidCraft window over its control channel; installs the panel, shows, collects clicks |
 | `panel.rs` | What the panel shows and what its buttons do |

@@ -27,7 +27,7 @@ const REST: Duration = Duration::from_millis(400);
 const SAID: Duration = Duration::from_secs(10);
 /// Letters in one line of a notice, and of a value beside its name.
 const WIDE: usize = 36;
-const NARROW: usize = 19;
+const NARROW: usize = 18;
 
 pub struct Session<'a> {
     live: &'a Live,

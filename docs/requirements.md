@@ -6,16 +6,20 @@ around through a database or an internal interface.
 
 ## NABS Core
 
-### Attributes with the role Engineering
+### Delivery day and replacements with the role Engineering
 
-The role *Engineering* may read classes and attributes, not assign them: `master-data.classification.assign` is missing.
+The role *Engineering* may not ask when parts could be there, nor which article replaces another:
+`POST /v1/procurement/delivery-date-proposal` needs `procurement.purchase-order.read`, and
+`GET /v1/articles/{id}/substitutions` needs `master-data.article-substitution.read`.
 
-*Meanwhile:* an administrator makes a role with *Classify articles* and gives it to the API access as well.
+*Meanwhile:* an administrator makes a role with both and gives it to the API access as well. Without it the panel
+shows the longest delivery time, and warns without naming the replacement.
 
-*Needed:* that right in the predefined role, in `services/registry/src/access/catalog.json`.
+*Needed:* `master-data.article-substitution.read` in the predefined role. For the day, either
+`procurement.purchase-order.read` there too, or, as designers need no purchase orders, an answer without
+order numbers and suppliers for callers that lack it.
 
-*Done when:* an access with only *Engineering* can store
-`PUT /v1/articles/{id}/classification/revisions/{revision}`.
+*Done when:* an access with only *Engineering* gets both answers.
 
 ### Costs of a structure that is not saved
 

@@ -57,7 +57,10 @@ solidcraft-connector connect --url https://erp.example.com --client-id api-…
 It asks for the secret and keeps it in a file only you can read
 ([example](examples/connector.example.toml)). A NABS with a certificate of its own needs `--ca-file`.
 
-To send article attributes, the access needs one more role with the right *Classify articles* (*Artikel klassifizieren*).
+Two things in the panel need rights the role does not have: the day all parts are there needs
+`procurement.purchase-order.read`, the approved replacement of an article `master-data.article-substitution.read`. Make a
+role with both and give it to the access as well. Without it the panel shows the longest delivery time and only
+warns. Before NABS 2026.12.30.7, sending attributes needs `master-data.classification.assign` in the same way.
 
 ## In SolidCraft, while you design
 
@@ -72,12 +75,22 @@ asks once before it adds the panel *NABS* to SolidCraft, and keeps it up to date
 
 - **Parts** shows price, free stock and quantity needed of every article, and the material cost of the whole design.
   Add or remove a part and the numbers follow at once. News from NABS arrive within half a minute, or with *Refresh*.
+  It also names the day everything could be there if it were ordered today, and which part comes last. ⚠ marks an
+  article that is being phased out, obsolete or blocked in NABS.
+- **Alternatives** shows what NABS already has for the part you picked, also for a new part without a number: the
+  approved replacement first (★), then articles with a similar name, those in stock before the others. *Take this
+  article* enters its number into the design. The shape in the model stays, so compare it.
 - **Attributes** shows those of the article you picked, SolidCraft beside NABS: ✓ same, ≠ different, ✗ not allowed.
   Double-click one to edit it. *Send to NABS* and *Take from NABS* bring all attributes of the article across.
 
 [![The same article in SolidCraft and in NABS, with one attribute that differs](docs/live.png)](docs/live.mp4)
 
 *[Video, 76 seconds](docs/live.mp4): a price changes, and attributes go both ways. The screens are in German.*
+
+[![The approved replacement for a gearbox that is being phased out](docs/alternatives.png)](docs/alternatives.mp4)
+
+*[Video, 69 seconds](docs/alternatives.mp4): replacing a gearbox brings the day forward, and a new part turns out to
+be in stock already.*
 
 In SolidCraft the attributes are free properties of the component, saved with the design. Nothing crosses by itself.
 
