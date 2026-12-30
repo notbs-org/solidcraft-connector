@@ -87,10 +87,10 @@ asks once before it adds the panel *NABS* to SolidCraft, and keeps it up to date
 
 *[Video, 76 seconds](docs/live.mp4): a price changes, and attributes go both ways. The screens are in German.*
 
-[![The approved replacement for a gearbox that is being phased out](docs/alternatives.png)](docs/alternatives.mp4)
+[![SolidCraft and NABS side by side, with the same attributes on both sides](docs/alternatives.png)](docs/alternatives.mp4)
 
-*[Video, 69 seconds](docs/alternatives.mp4): replacing a gearbox brings the day forward, and a new part turns out to
-be in stock already.*
+*[Video, 89 seconds](docs/alternatives.mp4): SolidCraft and NABS side by side. Purchasing phases out a gearbox, SolidCraft
+warns and takes the replacement, and a changed attribute goes back to NABS.*
 
 In SolidCraft the attributes are free properties of the component, saved with the design. Nothing crosses by itself.
 
