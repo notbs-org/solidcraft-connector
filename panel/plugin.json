@@ -17,6 +17,8 @@
       { "name": "edit", "effect": "read", "input_schema": { "type": "object", "additionalProperties": true, "properties": {} } },
       { "name": "send", "effect": "edit", "input_schema": { "type": "object", "additionalProperties": true, "properties": {} } },
       { "name": "take", "effect": "edit", "input_schema": { "type": "object", "additionalProperties": true, "properties": {} } },
+      { "name": "choose", "effect": "edit", "input_schema": { "type": "object", "additionalProperties": true, "properties": {} } },
+      { "name": "use", "effect": "edit", "input_schema": { "type": "object", "additionalProperties": true, "properties": {} } },
       { "name": "refresh", "effect": "edit", "input_schema": { "type": "object", "additionalProperties": true, "properties": {} } },
       {
         "name": "value",
@@ -77,10 +79,23 @@
               ] } },
               { "widget": { "tabs": [
                 { "label": "‹Teile|Parts›", "child": 9 },
-                { "label": "‹Merkmale|Attributes›", "child": 10 }
+                { "label": "‹Merkmale|Attributes›", "child": 10 },
+                { "label": "‹Alternativen|Alternatives›", "child": 14 }
               ] } },
               { "widget": { "group": [2, 4] } },
-              { "widget": { "group": [5, 6, 7] } }
+              { "widget": { "group": [5, 6, 7] } },
+              { "widget": { "table": { "bind": "/instead", "row_id": "id", "columns": [
+                { "key": "what", "label": "‹Gewähltes Teil|Picked part›", "unit": null },
+                { "key": "value", "label": "‹Wert|Value›", "unit": null }
+              ], "select": "none", "on_select": null, "on_edit": null } } },
+              { "widget": { "table": { "bind": "/offers", "row_id": "id", "columns": [
+                { "key": "sku", "label": "‹Schon in NABS|Already in NABS›", "unit": null },
+                { "key": "offer", "label": "‹Preis und Bestand|Price and stock›", "unit": null }
+              ], "select": "single", "on_select": "choose", "on_edit": null } } },
+              { "widget": { "toolbar": [
+                { "label": "‹Diesen Artikel nehmen|Take this article›", "icon": null, "entry": "use" }
+              ] } },
+              { "widget": { "group": [11, 12, 13] } }
             ]
           }
         }

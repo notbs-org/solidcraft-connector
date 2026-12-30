@@ -171,6 +171,21 @@ impl Live {
         let set = json!({ "key": ARTICLE_KEY, "value": article });
         self.run("document.metadata.set", set).map(drop)
     }
+
+    /// Gives a component another article, as one step a person can undo. Its shape stays.
+    pub fn assign(&self, component: &str, sku: &str, id: &str) -> Result<()> {
+        let known = self.run("component.metadata", json!({ "component": component }))?;
+        // Keeps what stands beside the reference.
+        let mut reference = known["metadata"][ARTICLE_KEY]
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        reference.insert("sku".into(), json!(sku));
+        reference.insert("id".into(), json!(id));
+        let values = json!({ ARTICLE_KEY: reference });
+        let set = json!({ "component": component, "part_number": sku, "values": values });
+        self.run("component.metadata.set", set).map(drop)
+    }
 }
 
 /// The panel this program brings along.

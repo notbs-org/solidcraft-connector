@@ -3,6 +3,7 @@
 use crate::{
     mapping::{Need, Plan},
     nabs::{Article, Nabs, NabsError, escape},
+    reuse::{Warning, warning},
     sync::{Report, preview},
 };
 use nabs_values::{Decimal, Money};
@@ -63,11 +64,12 @@ pub struct Market {
 pub struct Facts {
     /// Nothing while NABS does not know the article.
     pub article: Option<Article>,
-    price: Option<String>,
+    pub warning: Option<Warning>,
+    pub price: Option<String>,
     supplier: Option<String>,
     delivery_days: Option<u64>,
-    stock: Option<Stock>,
-    stock_unknown: bool,
+    pub stock: Option<Stock>,
+    pub stock_unknown: bool,
 }
 
 impl Market {
@@ -179,7 +181,12 @@ fn ask(nabs: &Nabs, sku: &str) -> Result<(Facts, Option<String>), NabsError> {
             other => (other?, false),
         }
     };
+    let warning = match &article {
+        Some(article) => warning(nabs, &article.id)?,
+        None => None,
+    };
     let facts = Facts {
+        warning,
         price: price["amount"].as_str().map(|amount| {
             let field = |value: &Value| value.as_str().unwrap_or_default().to_owned();
             format!(

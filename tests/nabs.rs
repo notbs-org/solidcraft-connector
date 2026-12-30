@@ -6,8 +6,10 @@ use solidcraft_connector::{
     cad::{Amount, Assembly, Part},
     config::Config,
     costs::costs,
+    delivery::{Delivery, delivery},
     mapping::Plan,
     nabs::{Nabs, NabsError},
+    reuse::{Leaving, similar, warning},
     sync::{compare, create_article, import, next_number, preview},
     text::Language,
 };
@@ -276,6 +278,10 @@ fn costs_name_what_is_missing() {
                 "preferred_supplier": { "partner_id": "p1", "lead_time_days": 3 } } }),
         ),
         "/v1/partners/p1" => Reply::Json(200, json!({ "name": "Synthetic Screws" })),
+        "/v1/articles/1/management" => Reply::Json(
+            200,
+            json!({ "lifecycle": "active", "replacement_count": 0 }),
+        ),
         "/v1/inventory/article-stock?sku=BOLT" => Reply::Json(
             200,
             json!({ "warehouses": [
@@ -490,4 +496,95 @@ fn nothing_is_sent_that_nabs_would_not_take() {
     assert!(why(&[class, ("Material", "x"), ("Load", "3 LB")]).contains("KG"));
     let log = log.lock().unwrap();
     assert!(log.iter().all(|(call, ..)| call.starts_with("GET")));
+}
+
+#[test]
+fn the_part_that_comes_last_decides_the_day() {
+    let (config, log) = mock(|_| {
+        let line = |sku: &str, day: Value| json!({ "sku": sku, "delivery_date": day });
+        Reply::Json(
+            200,
+            json!({ "today": "2027-01-04", "delivery_date": null, "lines": [
+                line("BOLT", json!("2027-01-04")),
+                line("BELT", json!("2027-01-25")),
+                line("MOTOR", json!("2027-01-11")),
+                line("PLATE", Value::Null),
+            ] }),
+        )
+    });
+    let nabs = Nabs::connect(&config).unwrap();
+    let found = delivery(&nabs, &plan().needs()).unwrap().unwrap();
+    let expected = Delivery {
+        day: Some("2027-01-25".into()),
+        last: vec!["BELT".into()],
+        undated: vec!["PLATE".into()],
+    };
+    assert_eq!(found, expected);
+    let asked = &log.lock().unwrap()[0];
+    assert_eq!(asked.0, "POST /v1/procurement/delivery-date-proposal");
+    assert_eq!(asked.2["lines"][0]["quantity"]["unit"], "EA");
+}
+
+#[test]
+fn without_the_right_there_is_no_day_and_no_error() {
+    let (config, _) = mock(|_| Reply::Json(403, json!({ "title": "Forbidden" })));
+    let nabs = Nabs::connect(&config).unwrap();
+    assert_eq!(delivery(&nabs, &plan().needs()).unwrap(), None);
+}
+
+#[test]
+fn an_article_on_its_way_out_names_the_approved_replacement() {
+    let may_see = Arc::new(Mutex::new(true));
+    let seen = Arc::clone(&may_see);
+    let (config, _) = mock(move |url| {
+        let instead =
+            json!({ "article_id": "2", "sku": "NEW", "name": "New", "basis": "preferred" });
+        match url {
+            "/v1/articles/1/management" => Reply::Json(
+                200,
+                json!({ "lifecycle": "phase_out", "replacement_count": 1 }),
+            ),
+            "/v1/articles/1/substitutions" if *seen.lock().unwrap() => {
+                Reply::Json(200, json!({ "recommendation": instead }))
+            }
+            "/v1/articles/1/substitutions" => Reply::Json(403, json!({ "title": "Forbidden" })),
+            _ => Reply::Json(
+                200,
+                json!({ "lifecycle": "active", "replacement_count": 1 }),
+            ),
+        }
+    });
+    let nabs = Nabs::connect(&config).unwrap();
+    let found = warning(&nabs, "1").unwrap().unwrap();
+    assert_eq!(found.why, Leaving::PhaseOut);
+    assert_eq!(found.successor.unwrap().sku, "NEW");
+    *may_see.lock().unwrap() = false;
+    let found = warning(&nabs, "1").unwrap().unwrap();
+    assert!(found.hidden && found.successor.is_none());
+    assert_eq!(warning(&nabs, "2").unwrap(), None);
+}
+
+#[test]
+fn similar_articles_are_asked_for_without_the_size_when_the_whole_name_finds_nothing() {
+    let mut asked = 0;
+    let (config, log) = mock(move |_| {
+        asked += 1;
+        let article = |sku: &str| json!({ "id": sku, "sku": sku, "name": "Cross member" });
+        // The part itself is no alternative.
+        let items = if asked == 1 {
+            json!([article("CM-500")])
+        } else {
+            json!([article("CM-400"), article("CM-500")])
+        };
+        Reply::Json(200, json!({ "items": items }))
+    });
+    let nabs = Nabs::connect(&config).unwrap();
+    let found = similar(&nabs, "CM-500", "Cross member 500 mm").unwrap();
+    assert_eq!(
+        found.iter().map(|f| f.sku.as_str()).collect::<Vec<_>>(),
+        ["CM-400"]
+    );
+    let log = log.lock().unwrap();
+    assert_eq!(log[1].2["query"], "Cross member");
+    assert_eq!(log[1].2["filters"]["lifecycle"], json!(["active"]));
 }

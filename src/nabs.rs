@@ -138,7 +138,7 @@ pub struct Article {
     pub current_version: Option<Value>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Found {
     pub id: String,
     pub sku: String,
