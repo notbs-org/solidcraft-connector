@@ -57,10 +57,10 @@ solidcraft-connector connect --url https://erp.example.com --client-id api-…
 It asks for the secret and keeps it in a file only you can read
 ([example](examples/connector.example.toml)). A NABS with a certificate of its own needs `--ca-file`.
 
-Two things in the panel need rights the role does not have: the day all parts are there needs
-`procurement.purchase-order.read`, the approved replacement of an article `master-data.article-substitution.read`. Make a
-role with both and give it to the access as well. Without it the panel shows the longest delivery time and only
-warns. Before NABS 2026.12.30.7, sending attributes needs `master-data.classification.assign` in the same way.
+Two things in the panel need rights the role does not have: the day all parts are there needs *View purchase orders*
+(*Bestellungen ansehen*), the approved replacement of an article *View replacement articles* (*Ersatzartikel ansehen*).
+Make a role with both and give it to the access as well. Without it the panel shows the longest delivery time and only
+warns. Before NABS 2026.12.30.7, sending attributes needs *Classify articles* (*Artikel klassifizieren*) in the same way.
 
 ## In SolidCraft, while you design
 
